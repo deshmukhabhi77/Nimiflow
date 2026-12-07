@@ -1,4 +1,4 @@
-name: Nimiflow Experiment 01 - Debug APK
+name: Nimiflow Experiment 01.1 - Debug APK
 
 on:
   push:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Check out source
@@ -28,13 +28,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install required Android SDK platform
         shell: bash
         run: |
           set -euo pipefail
           sdk_version="$(sed -nE 's/^compileSdk = "([0-9]+)".*/\1/p' gradle/libs.versions.toml)"
           test -n "$sdk_version"
-          sdkmanager --install "platforms;android-$sdk_version"
+          command -v sdkmanager
+          sdkmanager --version
+          sdkmanager --install "platform-tools" "platforms;android-$sdk_version"
+          test -d "$ANDROID_HOME/platforms/android-$sdk_version"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
@@ -61,7 +69,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Nimiflow-Experiment-01-debug
+          name: Nimiflow-Experiment-01.1-debug
           path: app/build/outputs/apk/stable/debug/*.apk
           if-no-files-found: error
           retention-days: 14
