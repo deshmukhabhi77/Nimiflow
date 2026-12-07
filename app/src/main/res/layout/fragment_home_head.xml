@@ -16,7 +16,7 @@
     <FrameLayout
         android:id="@+id/home_preview_viewpager_text"
         android:layout_width="match_parent"
-        android:layout_height="480dp">
+        android:layout_height="500dp">
 
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/home_preview_viewpager"
@@ -158,49 +158,6 @@
     </FrameLayout>
 
     <LinearLayout
-        android:id="@+id/nimiflow_carousel_controls"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:gravity="center_vertical"
-        android:visibility="gone"
-        android:orientation="horizontal">
-        <TextView
-            android:id="@+id/nimiflow_carousel_count"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textColor="?attr/grayTextColor"
-            android:textSize="12sp"/>
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/nimiflow_carousel_toggle"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/nimiflow_pause_carousel"
-            android:textAllCaps="false"/>
-    </LinearLayout>
-
-    <HorizontalScrollView
-        android:id="@+id/nimiflow_category_row"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:scrollbars="none"
-        android:fillViewport="false"
-        android:visibility="gone">
-        <LinearLayout
-            android:id="@+id/nimiflow_category_chips"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:gravity="center_vertical"/>
-    </HorizontalScrollView>
-
-    <LinearLayout
         android:id="@+id/alternative_account_padding"
         android:layout_width="match_parent"
         android:layout_height="50dp"
@@ -257,8 +214,7 @@
             android:layout_marginEnd="0dp"
             android:background="?android:attr/selectableItemBackground"
             android:contentDescription="@string/home_more_info"
-            android:padding="16dp"
-            android:textSize="20sp"
+            android:padding="12dp"
             android:text="@string/continue_watching"
             app:drawableRightCompat="@drawable/ic_baseline_arrow_forward_24"
             app:drawableTint="?attr/white" />
@@ -270,7 +226,7 @@
             android:clipToPadding="false"
             android:descendantFocusability="afterDescendants"
             android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="5dp"
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
             tools:listitem="@layout/home_result_grid" />
 

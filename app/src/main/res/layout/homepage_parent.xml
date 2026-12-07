@@ -12,8 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginEnd="0dp"
-        android:padding="16dp"
-        android:textSize="20sp"
+        android:padding="12dp"
         tools:text="@string/continue_watching"
         app:drawableRightCompat="@drawable/ic_baseline_arrow_forward_24"
         app:drawableTint="?attr/white"
@@ -22,7 +21,7 @@
 
     <androidx.recyclerview.widget.RecyclerView
             android:nextFocusUp="@id/home_child_more_info"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="5dp"
             android:clipToPadding="false"
             android:descendantFocusability="afterDescendants"
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"

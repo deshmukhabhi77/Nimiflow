@@ -115,8 +115,8 @@ android {
         applicationId = "com.dhiyugata.nimiflow"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = libs.versions.versionCode.get().toInt() + 2
-        versionName = libs.versions.versionName.get() + "-nimiflow.3"
+        versionCode = libs.versions.versionCode.get().toInt() + 1
+        versionName = libs.versions.versionName.get() + "-nimiflow.2"
 
         manifestPlaceholders["target_sdk_version"] = libs.versions.targetSdk.get()
 

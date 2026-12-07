@@ -826,8 +826,4 @@
     <string name="installed_plugins">Installed plugins</string>
     <string name="tunneled_playback">Tunneled playback</string>
     <string name="tunneled_playback_desc">Tunneled playback may improve stuttering on 4k videos, but may also cause playback issues on unsupported devices</string>
-    <string name="nimiflow_featured_count">Featured %1$d / %2$d</string>
-    <string name="nimiflow_pause_carousel">Pause slideshow</string>
-    <string name="nimiflow_resume_carousel">Resume slideshow</string>
-    <string name="nimiflow_trending">Trending</string>
 </resources>
