@@ -6,7 +6,7 @@
     <dimen name="rounded_button_radius">4dp</dimen>
 
     <dimen name="navbar_height">0dp</dimen>
-    <dimen name="card_corner_radius">2dp</dimen>
+    <dimen name="card_corner_radius">10dp</dimen>
     <dimen name="result_padding">15dp</dimen>
 
     <dimen name="loading_line_height">15dp</dimen>
