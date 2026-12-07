@@ -1,0 +1,67 @@
+name: Nimiflow Experiment 01 - Debug APK
+
+on:
+  push:
+    branches: [experiment-01]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nimiflow-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_version="$(sed -nE 's/^compileSdk = "([0-9]+)".*/\1/p' gradle/libs.versions.toml)"
+          test -n "$sdk_version"
+          sdkmanager --install "platforms;android-$sdk_version"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Build baseline debug APK
+        shell: bash
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleStableDebug --no-configuration-cache --stacktrace
+
+      - name: Verify APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          apksigner="$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/stable/debug/*.apk)
+          test "${#apks[@]}" -gt 0
+          for apk in "${apks[@]}"; do
+            "$apksigner" verify --verbose "$apk"
+          done
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nimiflow-Experiment-01-debug
+          path: app/build/outputs/apk/stable/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
