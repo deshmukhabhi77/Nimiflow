@@ -1,0 +1,128 @@
+name: Nimiflow Experiment 03.1 - Logo Only
+
+on:
+  push:
+    branches: [experiment-03.1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nimiflow-experiment031-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install required Android SDK platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_version="$(sed -nE 's/^compileSdk = "([0-9]+)".*/\1/p' gradle/libs.versions.toml)"
+          test -n "$sdk_version"
+          command -v sdkmanager
+          sdkmanager --version
+          # Android 37 and newer use major.minor platform package names.
+          sdk_platform="$sdk_version"
+          if (( sdk_version >= 37 )); then
+            sdk_platform="$sdk_version.0"
+          fi
+          echo "Installing Android SDK platform $sdk_platform"
+          sdkmanager --install "platform-tools" "build-tools;36.0.0" "platforms;android-$sdk_platform"
+          test -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar"
+          echo "Verified Android SDK platform $sdk_platform"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Check Google Maven and resolve Gradle plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          agp_version="$(sed -nE 's/^androidGradlePlugin = "([^"]+)".*/\1/p' gradle/libs.versions.toml)"
+          test -n "$agp_version"
+          agp_url="https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/$agp_version/gradle-$agp_version.pom"
+          if ! curl --fail --silent --show-error --location --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 "$agp_url" -o "$RUNNER_TEMP/agp.pom"; then
+            echo "::warning::Google Maven POM probe failed; Gradle may still resolve from its cache."
+          fi
+          if ! ./gradlew help --no-configuration-cache --stacktrace --info; then
+            echo "::warning::Initial plugin resolution failed; retrying with dependency refresh."
+            ./gradlew help --refresh-dependencies --no-configuration-cache --stacktrace --info
+          fi
+
+      - name: Build APK with persistent signing when configured
+        shell: bash
+        env:
+          NIMIFLOW_KEYSTORE_BASE64: ${{ secrets.NIMIFLOW_KEYSTORE_BASE64 }}
+          NIMIFLOW_STORE_PASSWORD: ${{ secrets.NIMIFLOW_STORE_PASSWORD }}
+          NIMIFLOW_KEY_ALIAS: ${{ secrets.NIMIFLOW_KEY_ALIAS }}
+          NIMIFLOW_KEY_PASSWORD: ${{ secrets.NIMIFLOW_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          mkdir -p dist
+          if [[ -n "$NIMIFLOW_KEYSTORE_BASE64" || -n "$NIMIFLOW_STORE_PASSWORD" || -n "$NIMIFLOW_KEY_ALIAS" || -n "$NIMIFLOW_KEY_PASSWORD" ]]; then
+            : "${NIMIFLOW_KEYSTORE_BASE64:?Missing signing keystore}" "${NIMIFLOW_STORE_PASSWORD:?Missing store password}" "${NIMIFLOW_KEY_ALIAS:?Missing key alias}" "${NIMIFLOW_KEY_PASSWORD:?Missing key password}"
+            umask 077
+            export NIMIFLOW_KEYSTORE_PATH="$RUNNER_TEMP/nimiflow-release.p12"
+            trap 'rm -f "$NIMIFLOW_KEYSTORE_PATH"' EXIT
+            printf '%s' "$NIMIFLOW_KEYSTORE_BASE64" | base64 --decode > "$NIMIFLOW_KEYSTORE_PATH"
+            unset NIMIFLOW_KEYSTORE_BASE64
+            ./gradlew :app:assembleStableRelease --no-configuration-cache --stacktrace
+            cp app/build/outputs/apk/stable/release/*.apk dist/
+            echo "SIGNING_MODE=release" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Signing secrets are not configured. Building a temporary debug APK."
+            ./gradlew :app:assembleStableDebug --no-configuration-cache --stacktrace
+            cp app/build/outputs/apk/stable/debug/*.apk dist/
+            echo "SIGNING_MODE=debug" >> "$GITHUB_ENV"
+          fi
+
+      - name: Verify APK signature and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools_dir="$ANDROID_HOME/build-tools/36.0.0"
+          shopt -s nullglob
+          apks=(dist/*.apk)
+          test "${#apks[@]}" -gt 0
+          for apk in "${apks[@]}"; do
+            "$tools_dir/apksigner" verify --verbose --print-certs "$apk"
+            package="$("$tools_dir/aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+            if [[ "$SIGNING_MODE" == release ]]; then
+              test "$package" = com.dhiyugata.nimiflow
+            else
+              test "$package" = com.dhiyugata.nimiflow.debug
+            fi
+            echo "Verified $package"
+          done
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nimiflow-Experiment-03.1-${{ env.SIGNING_MODE }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
