@@ -85,6 +85,15 @@ android {
     }
 
     signingConfigs {
+        val nimiflowStore = System.getenv("NIMIFLOW_KEYSTORE_PATH")
+        if (!nimiflowStore.isNullOrBlank()) {
+            create("nimiflowRelease") {
+                storeFile = file(nimiflowStore)
+                storePassword = System.getenv("NIMIFLOW_STORE_PASSWORD")
+                keyAlias = System.getenv("NIMIFLOW_KEY_ALIAS")
+                keyPassword = System.getenv("NIMIFLOW_KEY_PASSWORD")
+            }
+        }
         // We just use SIGNING_KEY_ALIAS here since it won't change
         // so won't kill the configuration cache.
         if (System.getenv("SIGNING_KEY_ALIAS") != null) {
@@ -103,11 +112,11 @@ android {
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.lagradost.cloudstream3"
+        applicationId = "com.dhiyugata.nimiflow"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = libs.versions.versionCode.get().toInt()
-        versionName = libs.versions.versionName.get()
+        versionCode = libs.versions.versionCode.get().toInt() + 1
+        versionName = libs.versions.versionName.get() + "-nimiflow.2"
 
         manifestPlaceholders["target_sdk_version"] = libs.versions.targetSdk.get()
 
@@ -144,6 +153,9 @@ android {
 
     buildTypes {
         release {
+            if (signingConfigs.names.contains("nimiflowRelease")) {
+                signingConfig = signingConfigs.getByName("nimiflowRelease")
+            }
             isDebuggable = false
             isMinifyEnabled = false
             isShrinkResources = false
