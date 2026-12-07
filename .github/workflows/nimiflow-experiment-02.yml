@@ -1,4 +1,4 @@
-name: Nimiflow Experiment 02 - Branded APK
+name: Nimiflow Experiment 02.1 - Branded APK
 
 on:
   push:
@@ -56,6 +56,22 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
+      - name: Check Google Maven and resolve Gradle plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          agp_version="$(sed -nE 's/^androidGradlePlugin = "([^"]+)".*/\1/p' gradle/libs.versions.toml)"
+          test -n "$agp_version"
+          agp_url="https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/$agp_version/gradle-$agp_version.pom"
+          if ! curl --fail --silent --show-error --location --retry 3 --retry-all-errors --connect-timeout 15 --max-time 60 "$agp_url" -o "$RUNNER_TEMP/agp.pom"; then
+            echo "::warning::Google Maven POM probe failed; Gradle may still resolve from its cache."
+          fi
+          if ! ./gradlew help --no-configuration-cache --stacktrace --info; then
+            echo "::warning::Initial plugin resolution failed; retrying with dependency refresh."
+            ./gradlew help --refresh-dependencies --no-configuration-cache --stacktrace --info
+          fi
+
       - name: Build APK with persistent signing when configured
         shell: bash
         env:
@@ -106,7 +122,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Nimiflow-Experiment-02-${{ env.SIGNING_MODE }}
+          name: Nimiflow-Experiment-02.1-${{ env.SIGNING_MODE }}
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 14
