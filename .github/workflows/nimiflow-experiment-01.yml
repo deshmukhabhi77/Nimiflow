@@ -1,4 +1,4 @@
-name: Nimiflow Experiment 01.1 - Debug APK
+name: Nimiflow Experiment 01.2 - Debug APK
 
 on:
   push:
@@ -29,9 +29,11 @@ jobs:
           java-version: '17'
 
       - name: Set up Android command-line tools
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
+          cmdline-tools-version: '15859902'
           packages: ''
+          log-accepted-android-sdk-licenses: false
 
       - name: Install required Android SDK platform
         shell: bash
@@ -41,8 +43,17 @@ jobs:
           test -n "$sdk_version"
           command -v sdkmanager
           sdkmanager --version
-          sdkmanager --install "platform-tools" "platforms;android-$sdk_version"
-          test -d "$ANDROID_HOME/platforms/android-$sdk_version"
+          sdkmanager --list --channel=3 > "$RUNNER_TEMP/android-sdk-packages.txt"
+          echo "Available Android platforms:"
+          grep -E 'platforms;android-' "$RUNNER_TEMP/android-sdk-packages.txt" || true
+          sdkmanager --install "platform-tools"
+          if [[ ! -s "$ANDROID_HOME/platforms/android-$sdk_version/android.jar" ]]; then
+            if ! sdkmanager --install "platforms;android-$sdk_version"; then
+              echo "Stable channel did not provide API $sdk_version; checking preview channels."
+              sdkmanager --channel=3 --install "platforms;android-$sdk_version"
+            fi
+          fi
+          test -s "$ANDROID_HOME/platforms/android-$sdk_version/android.jar"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
@@ -69,7 +80,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Nimiflow-Experiment-01.1-debug
+          name: Nimiflow-Experiment-01.2-debug
           path: app/build/outputs/apk/stable/debug/*.apk
           if-no-files-found: error
           retention-days: 14
