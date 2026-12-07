@@ -54,7 +54,9 @@
             android:paddingHorizontal="30dp"
             android:paddingBottom="10dp"
             android:textColor="?attr/white"
-            android:textSize="17sp"
+            android:textSize="25sp"
+            android:maxLines="2"
+            android:ellipsize="end"
             android:textStyle="bold"
             tools:text="The Perfect Run" />
         <!--<TextView
@@ -76,7 +78,7 @@
             android:paddingStart="30dp"
             android:paddingEnd="30dp"
             android:textColor="?attr/white"
-            android:textSize="14sp"
+            android:textSize="13sp"
             tools:text="Hello • World • Tags" />
     </LinearLayout>
 

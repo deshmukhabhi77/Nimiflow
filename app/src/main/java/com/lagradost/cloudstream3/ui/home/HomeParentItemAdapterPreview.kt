@@ -1,6 +1,11 @@
 package com.lagradost.cloudstream3.ui.home
 
 import android.content.Context
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityManager
+import android.widget.LinearLayout
+import androidx.lifecycle.Lifecycle
+import com.lagradost.cloudstream3.TvType
 import android.os.Bundle
 import android.os.Parcelable
 import android.view.LayoutInflater
@@ -479,21 +484,113 @@ class HomeParentItemAdapterPreview(
             }
         }
 
+        // Rotate only already-loaded items, and never trigger background pagination.
+        // The existing manual swipe path still loads more previews on demand.
+        private var carouselPaused = false
+        private var automaticTarget: Int? = null
+        private val visibleRect = Rect()
+        private val carouselTick = object : Runnable {
+            override fun run() {
+                if (!itemView.isAttachedToWindow || binding !is FragmentHomeHeadBinding) return
+                val owner = itemView.findViewTreeLifecycleOwner()
+                val accessibility = itemView.context.getSystemService(Context.ACCESSIBILITY_SERVICE)
+                    as? AccessibilityManager
+                val count = previewAdapter.itemCount
+                if (!carouselPaused && count > 1 &&
+                    owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true &&
+                    accessibility?.isTouchExplorationEnabled != true &&
+                    previewViewpager.isShown && previewViewpager.hasWindowFocus() &&
+                    previewViewpager.getGlobalVisibleRect(visibleRect) &&
+                    visibleRect.height() >= previewViewpager.height / 2 &&
+                    previewViewpager.scrollState == ViewPager2.SCROLL_STATE_IDLE &&
+                    !previewViewpager.isFakeDragging && !previewViewpager.hasFocus()
+                ) {
+                    val next = (previewViewpager.currentItem + 1) % count
+                    automaticTarget = next
+                    previewViewpager.setCurrentItem(next, next != 0)
+                }
+                previewViewpager.postDelayed(this, 7000L)
+            }
+        }
+
+        private fun scheduleCarousel() {
+            previewViewpager.removeCallbacks(carouselTick)
+            if (binding is FragmentHomeHeadBinding && itemView.isAttachedToWindow && !carouselPaused) {
+                previewViewpager.postDelayed(carouselTick, 7000L)
+            }
+        }
+
+        private fun updateCarouselControls() {
+            (binding as? FragmentHomeHeadBinding)?.apply {
+                val count = previewAdapter.itemCount
+                nimiflowCarouselControls.isVisible = previewViewpager.isVisible && count > 1
+                nimiflowCarouselCount.text = itemView.context.getString(
+                    R.string.nimiflow_featured_count,
+                    (previewViewpager.currentItem + 1).coerceAtMost(count.coerceAtLeast(1)), count
+                )
+                nimiflowCarouselToggle.setText(
+                    if (carouselPaused) R.string.nimiflow_resume_carousel else R.string.nimiflow_pause_carousel
+                )
+            }
+        }
+
+        private fun updateCategories(page: Resource<Map<String, HomeViewModel.ExpandableHomepageList>>) {
+            val phone = binding as? FragmentHomeHeadBinding ?: return
+            val holder = phone.nimiflowCategoryChips
+            holder.removeAllViews()
+            phone.nimiflowCategoryRow.isGone = true
+            val rows = (page as? Resource.Success)?.value?.values ?: return
+            val loaded = rows.flatMap { it.list.list }.distinctBy { it.url }
+            val categories = listOf(
+                R.string.movies to loaded.filter { it.type == TvType.Movie },
+                R.string.tv_series to loaded.filter { it.type in listOf(TvType.TvSeries, TvType.AsianDrama) },
+                R.string.anime to loaded.filter { it.type in listOf(TvType.Anime, TvType.OVA, TvType.AnimeMovie) },
+                R.string.documentaries to loaded.filter { it.type == TvType.Documentary },
+                R.string.nimiflow_trending to rows.filter { it.list.name.contains("trending", ignoreCase = true) }
+                    .flatMap { it.list.list }.distinctBy { it.url }
+            )
+            for ((label, items) in categories) {
+                if (items.isEmpty()) continue
+                val chip = Chip(holder.context).apply {
+                    setText(label)
+                    isCheckable = false
+                    setOnClickListener {
+                        viewModel.popup(HomeViewModel.ExpandableHomepageList(
+                            HomePageList(text.toString(), items, false), 1, false
+                        ))
+                    }
+                }
+                holder.addView(chip)
+            }
+            phone.nimiflowCategoryRow.isVisible = holder.childCount > 0
+        }
+
         private val previewCallback: ViewPager2.OnPageChangeCallback =
             object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
+                    val isAutomatic = automaticTarget == position
+                    automaticTarget = null
                     previewAdapter.apply {
-                        if (position >= itemCount - 1 && hasMoreItems) {
+                        if (!isAutomatic && position >= itemCount - 1 && hasMoreItems) {
                             hasMoreItems = false // don't make two requests
                             viewModel.loadMoreHomeScrollResponses()
                         }
                     }
+                    updateCarouselControls()
                     val item = previewAdapter.getItemOrNull(position) ?: return
                     onSelect(item, position)
+                }
+
+                override fun onPageScrollStateChanged(state: Int) {
+                    if (state == ViewPager2.SCROLL_STATE_DRAGGING) automaticTarget = null
+                    if (state == ViewPager2.SCROLL_STATE_IDLE) scheduleCarousel()
+                    else previewViewpager.removeCallbacks(carouselTick)
                 }
             }
 
         fun onViewDetachedFromWindow() {
+            previewViewpager.removeCallbacks(carouselTick)
+            automaticTarget = null
             previewViewpager.unregisterOnPageChangeCallback(previewCallback)
         }
 
@@ -511,6 +608,14 @@ class HomeParentItemAdapterPreview(
 
         init {
             previewViewpager.setPageTransformer(HomeScrollTransformer())
+            (binding as? FragmentHomeHeadBinding)?.apply {
+                resumeAdapter.isHorizontal = true
+                nimiflowCarouselToggle.setOnClickListener {
+                    carouselPaused = !carouselPaused
+                    updateCarouselControls()
+                    scheduleCarousel()
+                }
+            }
 
             previewViewpager.adapter = previewAdapter
             resumeRecyclerView.adapter = resumeAdapter
@@ -526,6 +631,10 @@ class HomeParentItemAdapterPreview(
                 nextLeft = R.id.nav_rail_view,
                 nextRight = FOCUS_SELF
             )
+            if (binding is FragmentHomeHeadBinding) {
+                (resumeRecyclerView.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
+                    ?.initialPrefetchItemCount = 2
+            }
 
             fixPaddingStatusbarMargin(topPadding)
 
@@ -667,7 +776,10 @@ class HomeParentItemAdapterPreview(
                 is Resource.Success -> {
                     homePreviewShimmer?.stopShimmer()
                     homePreviewShimmer?.isGone = true
-                    previewAdapter.submitList(preview.value.second)
+                    previewAdapter.submitList(preview.value.second.toList(), Runnable {
+                        updateCarouselControls()
+                        scheduleCarousel()
+                    })
                     previewAdapter.hasMoreItems = preview.value.first
                     /*if (!.setItems(
                             preview.value.second,
@@ -701,6 +813,7 @@ class HomeParentItemAdapterPreview(
                 is Resource.Loading -> {
                     previewViewpager.isGone = true
                     previewViewpagerText.isGone = true
+                    updateCarouselControls()
                     homePreviewShimmer?.isVisible = true
                     homePreviewShimmer?.startShimmer()
                 }
@@ -712,6 +825,7 @@ class HomeParentItemAdapterPreview(
                     previewViewpager.setCurrentItem(0, false)
                     previewViewpager.isVisible = false
                     previewViewpagerText.isVisible = false
+                    updateCarouselControls()
                     alternativeAccountPadding?.isVisible = true
                     (binding as? FragmentHomeHeadTvBinding)?.apply {
                         homePreviewInfoBtt.isVisible = false
@@ -786,8 +900,10 @@ class HomeParentItemAdapterPreview(
 
         fun onViewAttachedToWindow() {
             previewViewpager.registerOnPageChangeCallback(previewCallback)
+            scheduleCarousel()
 
             previewViewpager.apply {
+                if (binding is FragmentHomeHeadBinding) observe(viewModel.page) { updateCategories(it) }
                 observe(viewModel.preview) {
                     updatePreview(it)
                 }
