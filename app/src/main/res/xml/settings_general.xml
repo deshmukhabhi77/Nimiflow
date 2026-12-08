@@ -82,8 +82,8 @@
 
         <Preference android:icon="@drawable/ic_github_logo"
             android:title="@string/nimiflow_source"
-            app:summary="https://github.com/deshmukhabhi77/Nimiflow">
-            <intent android:action="android.intent.action.VIEW" android:data="https://github.com/deshmukhabhi77/Nimiflow" />
+            app:summary="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-03.2.3">
+            <intent android:action="android.intent.action.VIEW" android:data="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-03.2.3" />
         </Preference>
         <Preference android:icon="@drawable/baseline_description_24"
             android:title="@string/nimiflow_support"
@@ -92,6 +92,7 @@
         </Preference>
         <Preference android:icon="@drawable/baseline_description_24"
             android:title="@string/nimiflow_company"
+            android:selectable="false"
             app:summary="@string/nimiflow_maintainer" />
         <Preference
             android:icon="@drawable/baseline_description_24"
