@@ -140,22 +140,7 @@
     <string name="show_media_info_key">show_media_info</string>
     <string name="prefer_title_limit_key">prefer_title_limit</string>
 
-    <string name="legal_notice_text">Any legal issues regarding the content on this application
-        should be taken up with the actual file hosts and providers themselves as we are not affiliated with them.
-
-        \n\nIn case of copyright infringement, please directly contact the responsible parties or the streaming websites.
-
-        \n\nThe app is purely for educational and personal use.
-
-        \n\nNimiflow does not host any content on the app, and has no control over what media is put up or taken down.
-        Nimiflow functions like any other search engine, such as Google. Nimiflow does not host, upload or
-        manage any videos, films or content. It simply crawls, aggregates and displays links in a convenient,
-        user-friendly interface.
-
-        \n\nIt merely scrapes 3rd-party websites that are publicly accessible via any regular web browser. It is the
-        responsibility of user to avoid any actions that might violate the laws governing his/her locality. Use
-        Nimiflow at your own risk.
-    </string>
+    <string name="legal_notice_text">Nimiflow is an independently maintained, extension-based media player. It does not bundle or host media. Only access content and install extensions you are authorized to use. Third-party services and extensions are subject to their own terms and privacy practices.\n\nNimiflow is a modified CloudStream fork distributed under GPL-3.0. Original authors retain their copyright. The license and corresponding source are available in the Nimiflow repository. Nimiflow is not affiliated with the upstream maintainers.</string>
 
     <plurals name="episodes">
         <item quantity="one">@string/episode</item>

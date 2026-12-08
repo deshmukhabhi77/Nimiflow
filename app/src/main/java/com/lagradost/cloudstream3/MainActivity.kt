@@ -1656,7 +1656,10 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
                     binding?.apply {
                         navRailView.menu.findItem(R.id.navigation_library)?.setIcon(icon)
-                        navView.menu.findItem(R.id.navigation_library)?.setIcon(icon)
+                        navView.menu.findItem(R.id.navigation_library)?.setIcon(
+                            if (syncAPI?.idPrefix == localListApi.idPrefix || syncAPI?.icon == null)
+                                R.drawable.nimiflow_nav_library else icon
+                        )
                     }
                 }
             }
@@ -1709,7 +1712,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
         binding?.navView?.apply {
             itemRippleColor = rippleColor
-            itemActiveIndicatorColor = rippleColor
+            itemActiveIndicatorColor = ColorStateList.valueOf(getResourceColor(R.attr.colorPrimary, 0.18f))
             setupWithNavController(navController)
             setOnItemSelectedListener { item ->
                 onNavDestinationSelected(

@@ -82,18 +82,14 @@
 
         <Preference android:icon="@drawable/ic_github_logo"
             android:title="@string/nimiflow_source"
-            app:summary="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-03.2.3">
-            <intent android:action="android.intent.action.VIEW" android:data="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-03.2.3" />
+            app:summary="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04">
+            <intent android:action="android.intent.action.VIEW" android:data="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04" />
         </Preference>
         <Preference android:icon="@drawable/baseline_description_24"
             android:title="@string/nimiflow_support"
             app:summary="https://github.com/deshmukhabhi77/Nimiflow/issues">
             <intent android:action="android.intent.action.VIEW" android:data="https://github.com/deshmukhabhi77/Nimiflow/issues" />
         </Preference>
-        <Preference android:icon="@drawable/baseline_description_24"
-            android:title="@string/nimiflow_company"
-            android:selectable="false"
-            app:summary="@string/nimiflow_maintainer" />
         <Preference
             android:icon="@drawable/baseline_description_24"
             android:title="@string/nimiflow_upstream_docs"
@@ -103,5 +99,12 @@
                 android:data="https://cloudstream.miraheze.org/" />
         </Preference>
 
+    </PreferenceCategory>
+    <PreferenceCategory android:title="@string/nimiflow_about">
+        <Preference android:icon="@drawable/nimiflow_launcher"
+            android:title="@string/nimiflow_company"
+            android:selectable="false"
+            app:summary="@string/nimiflow_maintainer" />
+        <Preference android:selectable="false" android:summary="@string/nimiflow_attribution" />
     </PreferenceCategory>
 </PreferenceScreen>

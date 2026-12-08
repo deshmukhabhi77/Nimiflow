@@ -831,4 +831,6 @@
     <string name="nimiflow_company">Dhiyugata Systems (under Swaraj Enterprises)</string>
     <string name="nimiflow_maintainer">Developer and maintainer: Abhishek Deshmukh</string>
     <string name="nimiflow_upstream_docs">CloudStream upstream documentation (compatibility reference)</string>
+    <string name="nimiflow_about">About Nimiflow</string>
+    <string name="nimiflow_attribution">Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain their copyright. Source code and license are available in the Nimiflow repository.</string>
 </resources>

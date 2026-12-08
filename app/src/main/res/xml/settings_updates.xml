@@ -12,6 +12,7 @@
         <Preference
             android:icon="@drawable/ic_baseline_developer_mode_24"
             android:title="@string/install_prerelease"
+            android:enabled="false"
             app:key="@string/install_prerelease_key" />
 
         <Preference
