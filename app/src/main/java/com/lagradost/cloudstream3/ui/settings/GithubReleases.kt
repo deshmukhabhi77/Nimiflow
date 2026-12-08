@@ -2,11 +2,13 @@ package com.lagradost.cloudstream3.ui.settings
 
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.BuildConfig
+import com.lagradost.cloudstream3.utils.NimiflowUpdateSecurity
+import com.lagradost.cloudstream4.viewmodels.NoUpdateAvailableException
 import com.lagradost.cloudstream4.viewmodels.GithubFile
 import com.lagradost.cloudstream4.viewmodels.GithubRepository
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import java.io.FileNotFoundException
 
 object GithubReleases : GithubRepository {
     @Serializable
@@ -21,10 +23,11 @@ object GithubReleases : GithubRepository {
     @Serializable
     private data class GithubRelease(
         @JsonProperty("tag_name") @SerialName("tag_name") val tagName: String, // Version code
-        @JsonProperty("body") @SerialName("body") val body: String, // Description
+        @JsonProperty("body") @SerialName("body") val body: String? = null, // Description
         @JsonProperty("assets") @SerialName("assets") val assets: List<GithubAsset>,
         @JsonProperty("target_commitish") @SerialName("target_commitish") val targetCommitish: String, // Branch
         @JsonProperty("prerelease") @SerialName("prerelease") val prerelease: Boolean,
+        @JsonProperty("draft") @SerialName("draft") val draft: Boolean = false,
         @JsonProperty("node_id") @SerialName("node_id") val nodeId: String,
         @JsonProperty("created_at") @SerialName("created_at") val createdAt: String, // YYYY-MM-DDTHH:MM:SSZ
     )
@@ -42,8 +45,8 @@ object GithubReleases : GithubRepository {
         @JsonProperty("object") @SerialName("object") val githubObject: GithubObject,
     )
 
-    const val APK_USERNAME = "recloudstream"
-    const val APK_REPOSITORY = "cloudstream"
+    const val APK_USERNAME = "deshmukhabhi77"
+    const val APK_REPOSITORY = "Nimiflow"
     const val APK_PRERELEASE = "pre-release"
     const val APK_CONTENT_TYPE = "application/vnd.android.package-archive"
 
@@ -55,10 +58,7 @@ object GithubReleases : GithubRepository {
         repository: String,
         tag: String,
     ): String {
-        return app.get(
-            url = "https://api.github.com/repos/$userName/$repository/git/ref/tags/$tag",
-            headers = defaultHeaders
-        ).parsed<GithubTag>().githubObject.sha
+        throw NoUpdateAvailableException()
     }
 
     @Throws
@@ -69,38 +69,32 @@ object GithubReleases : GithubRepository {
         prereleaseTag: String,
         contentType: String,
     ): GithubFile {
-        val latestReleaseUrl = if (prerelease) {
-            // Find the release object
-            // https://docs.github.com/en/rest/releases/releases?apiVersion=2026-03-10#get-a-release-by-tag-name
-            "https://api.github.com/repos/$userName/$repository/releases/tags/$prereleaseTag"
-        } else {
-            // Just get the latest release
-            // https://docs.github.com/en/rest/releases/releases?apiVersion=2026-03-10#get-the-latest-release
-            // The latest release is the most recent non-prerelease, non-draft release, sorted by the created_at attribute
-            "https://api.github.com/repos/$userName/$repository/releases/latest"
-        }
-
-        val latestRelease = app.get(
-            url = latestReleaseUrl,
+        if (BuildConfig.DEBUG || prerelease || userName != APK_USERNAME || repository != APK_REPOSITORY)
+            throw NoUpdateAvailableException()
+        val releases = app.get(
+            url = NimiflowUpdateSecurity.RELEASES_API,
             headers = defaultHeaders
-        ).parsed<GithubRelease>()
-
-        // Find the first correct asset, given that we might have other binaries we release in the same version
-        val foundAsset = latestRelease.assets.firstOrNull { asset ->
-            asset.contentType == contentType
-        }
-
-        if (foundAsset == null) {
-            throw FileNotFoundException()
-        }
-
+        ).parsed<List<GithubRelease>>()
+        val found = releases.asSequence()
+            .filter { !it.prerelease && !it.draft }
+            .mapNotNull { release ->
+                val code = NimiflowUpdateSecurity.tagVersion(release.tagName) ?: return@mapNotNull null
+                if (code <= BuildConfig.VERSION_CODE) return@mapNotNull null
+                val asset = release.assets.singleOrNull {
+                    it.name == NimiflowUpdateSecurity.assetName(code) &&
+                        NimiflowUpdateSecurity.releaseVersion(it.browserDownloadUrl) == code &&
+                        it.size in 1..NimiflowUpdateSecurity.MAX_APK_BYTES &&
+                        (it.contentType == APK_CONTENT_TYPE || it.contentType == "application/octet-stream")
+                } ?: return@mapNotNull null
+                Triple(code, release, asset)
+            }.maxByOrNull { it.first } ?: throw NoUpdateAvailableException()
         return GithubFile(
-            digest = foundAsset.digest,
-            downloadUrl = foundAsset.browserDownloadUrl,
-            displayName = foundAsset.name.substringBeforeLast("."),
-            changeLog = latestRelease.body,
-            tagName = latestRelease.tagName,
-            nodeId = latestRelease.nodeId
+            digest = found.third.digest,
+            downloadUrl = found.third.browserDownloadUrl,
+            displayName = "Nimiflow " + found.first,
+            changeLog = found.second.body.orEmpty(),
+            tagName = found.second.tagName,
+            nodeId = found.second.nodeId
         )
     }
 }

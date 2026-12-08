@@ -76,6 +76,9 @@ interface AppUpdater {
     )
 }
 
+/** An empty official release channel is not a network or installation error. */
+class NoUpdateAvailableException : Exception()
+
 interface GithubRepository {
     @Throws
     suspend fun getRelease(
@@ -210,6 +213,8 @@ class GithubViewModel(
         updateDispatcher.launch {
             try {
                 block()
+            } catch (_: NoUpdateAvailableException) {
+                if (isActive) updateState { copy(dialog = dialog?.copy(state = GithubUpdateDialogState.NoUpdateFound)) }
             } catch (t: Throwable) {
                 // If it was canceled ignore it as we probably launched another update check
                 if (!isActive) {

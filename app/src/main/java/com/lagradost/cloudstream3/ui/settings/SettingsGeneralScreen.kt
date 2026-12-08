@@ -252,31 +252,25 @@ object SettingsGeneralScreen : SearchableSettings {
                 title = stringResource(R.string.pref_category_links),
                 preferenceItems = persistentListOf(
                     Preference.PreferenceItem.TextPreference(
-                        title = stringResource(R.string.github),
-                        subtitle = "https://github.com/recloudstream/cloudstream",
+                        title = stringResource(R.string.nimiflow_source),
+                        subtitle = "https://github.com/deshmukhabhi77/Nimiflow",
                         icon = painterResource(R.drawable.ic_github_logo),
-                        onClick = {
-                            CloudStreamApp.openBrowser("https://github.com/recloudstream/cloudstream")
-                        }
+                        onClick = { CloudStreamApp.openBrowser("https://github.com/deshmukhabhi77/Nimiflow") }
                     ),
                     Preference.PreferenceItem.TextPreference(
-                        title = stringResource(R.string.lightnovel),
-                        subtitle = "https://github.com/LagradOst/QuickNovel",
-                        icon = painterResource(R.drawable.quick_novel_icon),
-                        onClick = {
-                            CloudStreamApp.openBrowser("https://github.com/LagradOst/QuickNovel")
-                        }
+                        title = stringResource(R.string.nimiflow_support),
+                        subtitle = "https://github.com/deshmukhabhi77/Nimiflow/issues",
+                        icon = painterResource(R.drawable.description_24px),
+                        onClick = { CloudStreamApp.openBrowser("https://github.com/deshmukhabhi77/Nimiflow/issues") }
                     ),
                     Preference.PreferenceItem.TextPreference(
-                        title = stringResource(R.string.discord),
-                        subtitle = "https://discord.gg/5Hus6fM",
-                        icon = painterResource(R.drawable.ic_baseline_discord_24),
-                        onClick = {
-                            CloudStreamApp.openBrowser("https://discord.gg/5Hus6fM")
-                        }
+                        title = stringResource(R.string.nimiflow_company),
+                        subtitle = stringResource(R.string.nimiflow_maintainer),
+                        icon = painterResource(R.drawable.description_24px),
+                        onClick = { CloudStreamApp.openBrowser("https://github.com/deshmukhabhi77/Nimiflow") }
                     ),
                     Preference.PreferenceItem.TextPreference(
-                        title = stringResource(R.string.cs3wiki),
+                        title = stringResource(R.string.nimiflow_upstream_docs),
                         subtitle = "https://cloudstream.miraheze.org/",
                         icon = painterResource(R.drawable.description_24px),
                         onClick = {

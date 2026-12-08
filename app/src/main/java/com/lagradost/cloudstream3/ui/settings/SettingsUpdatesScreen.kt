@@ -106,7 +106,7 @@ object SettingsUpdatesScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(R.string.install_prerelease),
                         icon = painterResource(R.drawable.mobile_code_24px),
-                        enabled = BuildConfig.FLAVOR == "stable",
+                        enabled = false, // No independent prerelease channel is published.
                         onClick = {
                             activity?.installPreReleaseIfNeeded()
                         }

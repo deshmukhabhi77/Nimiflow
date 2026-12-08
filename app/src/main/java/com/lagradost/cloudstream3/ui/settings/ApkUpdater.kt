@@ -12,7 +12,7 @@ import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.ErrorLoadingException
 import com.lagradost.cloudstream3.MainActivity.Companion.deleteFileOnExit
-import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.utils.NimiflowUpdateSecurity
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.receivers.PackageInstallerStatusReceiver
 import com.lagradost.cloudstream4.AppSettings
@@ -29,7 +29,7 @@ import java.security.DigestException
 import java.security.MessageDigest
 
 object ApkUpdater : AppUpdater {
-    private const val APP_UPDATE_NAME = "CloudStream"
+    private const val APP_UPDATE_NAME = "Nimiflow-update-"
     private const val APP_UPDATE_SUFFIX = "apk"
 
     @Throws
@@ -42,28 +42,25 @@ object ApkUpdater : AppUpdater {
         val activity = CommonActivity.activity ?: throw ErrorLoadingException("No activity found")
         clearOldFiles(activity)
 
-        val request = app.get(url)
-        val length = request.size
-        val body = request.body
-        body.use { body ->
-            val length = length ?: body.contentLength()
-            val readStream = body.byteStream()
-
+        val file = withContext(Dispatchers.IO) {
+            NimiflowUpdateSecurity.downloadVerified(activity, url) { count, total ->
+                downloadProgress(count, total.takeIf { it >= 0L })
+            }
+        }
+        var retain = false
+        try {
+            if (digest != null && !isFileDigest(file, digest)) throw DigestException("Update digest mismatch")
             when (settings.updates.apkInstaller.get()) {
-                0 -> {
-                    packageInstallerDownloader(
-                        activity,
-                        readStream,
-                        length,
-                        digest,
-                        downloadProgress
-                    )
+                0 -> file.inputStream().use { stream ->
+                    packageInstallerDownloader(activity, stream, file.length(), digest, { _, _ -> })
                 }
-
                 else -> {
-                    legacyDownloader(activity, readStream, length, digest, downloadProgress)
+                    withContext(Dispatchers.Main) { openApk(activity, file) }
+                    retain = true
                 }
             }
+        } finally {
+            if (!retain) file.delete()
         }
     }
 
@@ -267,7 +264,7 @@ object ApkUpdater : AppUpdater {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-            data = contentUri
+            setDataAndType(contentUri, "application/vnd.android.package-archive")
         }
         context.startActivity(installIntent)
     }

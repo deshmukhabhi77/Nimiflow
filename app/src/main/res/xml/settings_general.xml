@@ -80,34 +80,22 @@
 
     <PreferenceCategory android:title="@string/pref_category_links">
 
-        <Preference
-            android:icon="@drawable/ic_github_logo"
-            android:title="@string/github"
-            app:summary="https://github.com/recloudstream/cloudstream">
-            <intent
-                android:action="android.intent.action.VIEW"
-                android:data="https://github.com/recloudstream/cloudstream" />
+        <Preference android:icon="@drawable/ic_github_logo"
+            android:title="@string/nimiflow_source"
+            app:summary="https://github.com/deshmukhabhi77/Nimiflow">
+            <intent android:action="android.intent.action.VIEW" android:data="https://github.com/deshmukhabhi77/Nimiflow" />
         </Preference>
-
-        <Preference
-            android:icon="@drawable/quick_novel_icon"
-            android:title="@string/lightnovel"
-            app:summary="https://github.com/LagradOst/QuickNovel">
-            <intent
-                android:action="android.intent.action.VIEW"
-                android:data="https://github.com/LagradOst/QuickNovel" />
+        <Preference android:icon="@drawable/baseline_description_24"
+            android:title="@string/nimiflow_support"
+            app:summary="https://github.com/deshmukhabhi77/Nimiflow/issues">
+            <intent android:action="android.intent.action.VIEW" android:data="https://github.com/deshmukhabhi77/Nimiflow/issues" />
         </Preference>
-        <Preference
-            android:icon="@drawable/ic_baseline_discord_24"
-            android:title="@string/discord"
-            app:summary="https://discord.gg/5Hus6fM">
-            <intent
-                android:action="android.intent.action.VIEW"
-                android:data="https://discord.gg/5Hus6fM" />
-        </Preference>
+        <Preference android:icon="@drawable/baseline_description_24"
+            android:title="@string/nimiflow_company"
+            app:summary="@string/nimiflow_maintainer" />
         <Preference
             android:icon="@drawable/baseline_description_24"
-            android:title="@string/cs3wiki"
+            android:title="@string/nimiflow_upstream_docs"
             app:summary="https://cloudstream.miraheze.org/">
             <intent
                 android:action="android.intent.action.VIEW"

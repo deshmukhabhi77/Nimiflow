@@ -3,3 +3,5 @@
 Experiment 03.2.1 accepts only stable, non-draft releases from deshmukhabhi77/Nimiflow with tag `nimiflow-v<versionCode>` and a single matching universal APK asset `Nimiflow-v<versionCode>.apk`. Version code 70 is this build. Future release codes must strictly increase. Publish tested signed assets manually on GitHub Releases using the matching tag. Actions artifacts alone are not releases.
 
 The updater checks the exact initial HTTPS asset URL, package ID, archive version code, and the SHA-256 fingerprints of the installed and downloaded signing certificates before either installation method is given the APK. Android performs its own installation verification as well. The separate inherited pre-release channel is disabled until a Nimiflow-specific channel is implemented. No automatic publication. Existing release signing secrets remain unchanged.
+
+Experiment 03.2.2 corrects the active Compose GithubReleases/GithubViewModel/ApkUpdater path as well as retaining the legacy updater restrictions. Version code 71. The empty official release channel is treated as no update available.
