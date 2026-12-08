@@ -1,0 +1,156 @@
+name: Nimiflow Experiment 04.1 - Release Candidate
+
+on:
+  push:
+    branches: [experiment-04.1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nimiflow-experiment041-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/experiment-04.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - name: Require owner signing configuration
+        shell: bash
+        env:
+          KEY_PRESENT: ${{ secrets.NIMIFLOW_KEYSTORE_BASE64 != '' }}
+          STORE_PRESENT: ${{ secrets.NIMIFLOW_STORE_PASSWORD != '' }}
+          ALIAS_PRESENT: ${{ secrets.NIMIFLOW_KEY_ALIAS != '' }}
+          PASSWORD_PRESENT: ${{ secrets.NIMIFLOW_KEY_PASSWORD != '' }}
+          CERT_PRESENT: ${{ secrets.NIMIFLOW_CERT_SHA256 != '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$KEY_PRESENT" != true || "$STORE_PRESENT" != true || "$ALIAS_PRESENT" != true || "$PASSWORD_PRESENT" != true || "$CERT_PRESENT" != true ]]; then
+            echo "::error::Owner signing setup incomplete. Configure all five NIMIFLOW signing secrets. No debug fallback is allowed."
+            exit 1
+          fi
+
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install required Android SDK platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_version="$(sed -nE 's/^compileSdk = "([0-9]+)".*/\1/p' gradle/libs.versions.toml)"
+          test -n "$sdk_version"
+          command -v sdkmanager
+          sdkmanager --version
+          # Android 37 and newer use major.minor platform package names.
+          sdk_platform="$sdk_version"
+          if (( sdk_version >= 37 )); then
+            sdk_platform="$sdk_version.0"
+          fi
+          echo "Installing Android SDK platform $sdk_platform"
+          sdkmanager --install "platform-tools" "build-tools;36.0.0" "platforms;android-$sdk_platform"
+          test -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar"
+          echo "Verified Android SDK platform $sdk_platform"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: false
+
+      - name: Resolve Gradle plugins with cache and bounded retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          bash .github/scripts/nimiflow-gradle.sh help
+
+      - name: Run release-candidate regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/nimiflow-gradle.sh :app:testStableReleaseUnitTest --tests 'com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest' --tests 'com.lagradost.cloudstream3.ui.APIRepositoryObserverTest'
+
+      - name: Upload regression test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nimiflow-04.1-regression-reports
+          path: app/build/test-results/testStableReleaseUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Compile stable release without access to signing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/nimiflow-gradle.sh :app:assembleStableRelease
+
+      - name: Sign release and verify pinned certificate
+        shell: bash
+        env:
+          NIMIFLOW_KEYSTORE_BASE64: ${{ secrets.NIMIFLOW_KEYSTORE_BASE64 }}
+          NIMIFLOW_STORE_PASSWORD: ${{ secrets.NIMIFLOW_STORE_PASSWORD }}
+          NIMIFLOW_KEY_ALIAS: ${{ secrets.NIMIFLOW_KEY_ALIAS }}
+          NIMIFLOW_KEY_PASSWORD: ${{ secrets.NIMIFLOW_KEY_PASSWORD }}
+          NIMIFLOW_CERT_SHA256: ${{ secrets.NIMIFLOW_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private_dir="$(mktemp -d "$RUNNER_TEMP/nimiflow-signing.XXXXXX")"
+          trap 'rm -rf "$private_dir"' EXIT
+          printf '%s' "$NIMIFLOW_KEYSTORE_BASE64" | base64 --decode > "$private_dir/release.p12"
+          unset NIMIFLOW_KEYSTORE_BASE64
+          expected="$(printf '%s' "$NIMIFLOW_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          actual="$(keytool -exportcert -storetype PKCS12 -keystore "$private_dir/release.p12" -alias "$NIMIFLOW_KEY_ALIAS" -storepass:env NIMIFLOW_STORE_PASSWORD | sha256sum | cut -d ' ' -f1)"
+          test "$actual" = "$expected"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/stable/release/*-unsigned.apk)
+          test "${#apks[@]}" -eq 1 # one universal APK for the official release asset
+          mkdir -p dist
+          for apk in "${apks[@]}"; do
+            name="$(basename "$apk" -unsigned.apk)"
+            "$tools/zipalign" -P 16 -f 4 "$apk" "$private_dir/aligned.apk"
+            out="dist/Nimiflow-v73.apk"
+            "$tools/apksigner" sign --ks "$private_dir/release.p12" --ks-type PKCS12 --ks-key-alias "$NIMIFLOW_KEY_ALIAS" --ks-pass env:NIMIFLOW_STORE_PASSWORD --key-pass env:NIMIFLOW_KEY_PASSWORD --out "$out" "$private_dir/aligned.apk"
+            "$tools/zipalign" -c -P 16 4 "$out"
+            report="$("$tools/apksigner" verify --verbose --print-certs "$out")"
+            fingerprint="$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
+            test "$fingerprint" = "$expected"
+            package="$("$tools/aapt" dump badging "$out" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+            test "$package" = com.dhiyugata.nimiflow
+            "$tools/aapt" dump badging "$out" > "$private_dir/badging.txt"
+            grep -F "versionCode='73'" "$private_dir/badging.txt"
+            grep -F "versionName='1.0.0-rc.1'" "$private_dir/badging.txt"
+            echo "APK bytes: $(stat -c %s "$out")"
+            sha256sum "$out"
+            echo "Verified release package: $package"
+            echo "Signing certificate SHA-256: $fingerprint"
+            rm -f "$private_dir/aligned.apk"
+          done
+
+      - name: Upload verified signed release APK only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nimiflow-1.0.0-rc.1
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14

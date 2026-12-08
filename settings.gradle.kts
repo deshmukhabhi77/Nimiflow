@@ -16,6 +16,10 @@ pluginManagement {
                 )) {
                 val agpVersion = requireNotNull(requested.version)
                 useModule("com.android.tools.build:gradle:$agpVersion")
+            } else if (requested.id.id == "com.codingfeline.buildkonfig") {
+                // Resolve the pinned implementation directly; skip the redundant marker request.
+                val buildKonfigVersion = requireNotNull(requested.version)
+                useModule("com.codingfeline.buildkonfig:buildkonfig-gradle-plugin:$buildKonfigVersion")
             }
         }
     }
