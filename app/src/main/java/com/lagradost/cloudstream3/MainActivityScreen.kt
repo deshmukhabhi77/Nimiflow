@@ -24,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.lagradost.cloudstream3.mvvm.getStackTracePretty
 import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.services.NimiflowUpdateWorker
 import com.lagradost.cloudstream3.ui.settings.ApkUpdater
@@ -91,10 +90,11 @@ object MainActivityScreen : Screen {
         val updateViewModel = githubViewModel() ?: return
         val activity = LocalActivity.current as? MainActivity
         LaunchedEffect(activity, updateViewModel) {
-            activity?.pendingNimiflowUpdateCheck?.collect { requested ->
+            val main = activity ?: return@LaunchedEffect
+            main.pendingNimiflowUpdateCheck.collect { requested ->
                 if (requested) {
-                    activity.pendingNimiflowUpdateCheck.value = false
-                    NimiflowUpdateWorker.clearNotification(activity)
+                    main.pendingNimiflowUpdateCheck.value = false
+                    NimiflowUpdateWorker.clearNotification(main)
                     updateViewModel.onAction(SearchForUpdate)
                 }
             }
@@ -119,8 +119,8 @@ object MainActivityScreen : Screen {
                 if (!dialog.isFromUser) return
 
                 cancelable = true
-                title = stringResource(R.string.download_failed)
-                body = { Text(text = state.error.getStackTracePretty()) }
+                title = stringResource(R.string.nimiflow_update_check_failed)
+                body = { Text(text = state.error.message ?: stringResource(R.string.download_failed)) }
                 confirmButton = {
                     WhiteButton(text = stringResource(R.string.check_for_update), onClick = {
                         onAction(SearchForUpdate)

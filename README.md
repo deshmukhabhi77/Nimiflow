@@ -8,7 +8,7 @@ Nimiflow is an independently maintained modified fork of [CloudStream](https://g
 
 ## Release status
 
-**1.0.0-rc.1 (version code 73)** is a testing candidate, not a public stable release. Do not publish or describe it as stable until device acceptance tests pass. [Candidate source](https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04) and [GitHub Actions](https://github.com/deshmukhabhi77/Nimiflow/actions) are available for testers. Official published releases, when ready, appear at [GitHub Releases](https://github.com/deshmukhabhi77/Nimiflow/releases).
+**1.0.0-rc.2 (version code 74)** is a testing candidate, not a public stable release. Do not publish or describe it as stable until device acceptance tests pass. [Candidate source](https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04.3) and [GitHub Actions](https://github.com/deshmukhabhi77/Nimiflow/actions) are available for testers. Official published releases, when ready, appear at [GitHub Releases](https://github.com/deshmukhabhi77/Nimiflow/releases).
 
 ## Features
 

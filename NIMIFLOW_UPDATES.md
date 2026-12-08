@@ -7,3 +7,7 @@ The updater checks the exact initial HTTPS asset URL, package ID, archive versio
 Experiment 03.2.2 corrects the active Compose GithubReleases/GithubViewModel/ApkUpdater path as well as retaining the legacy updater restrictions. Version code 71. The empty official release channel is treated as no update available.
 
 Experiment 04 release candidate: version code 73, version name 1.0.0-rc.1. Keep candidates in Actions artifacts or marked pre-releases; stable updater ignores prereleases. Publish a final tested APK under a new higher code, with the matching tag and filename. Keep the exact corresponding source commit available.
+
+## Experiment 04.3 (1.0.0-rc.2, version code 74)
+
+The stable app checks at startup when Show app updates is enabled. WorkManager also checks approximately every six hours with network connectivity (Android may defer execution). Allow notifications in Settings > Updates and Backup > Manage update notifications. Notification taps open the manual update dialog. A new stable release must have a higher version code, a matching `nimiflow-v<code>` tag and `Nimiflow-v<code>.apk` asset, and the same permanent signing certificate. Do not publish a candidate as a stable release. Uploading a file to the repository or Actions alone does not trigger an update. Actual installation requires the existing verification and Android installation approval. A network error is not treated as the latest version.

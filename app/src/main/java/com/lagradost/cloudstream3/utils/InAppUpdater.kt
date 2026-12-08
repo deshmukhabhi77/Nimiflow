@@ -20,6 +20,9 @@ import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.services.PackageInstallerService
+import com.lagradost.cloudstream3.ui.settings.GithubReleases
+import com.lagradost.cloudstream4.viewmodels.NoUpdateAvailableException
+import kotlinx.coroutines.CancellationException
 import com.lagradost.cloudstream3.utils.AppContextUtils.setDefaultFocus
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
@@ -73,38 +76,17 @@ object InAppUpdater {
                 BuildConfig.FLAVOR != "stable" || installPrerelease -> Update(false, null, null, null, null)
                 else -> getReleaseUpdate()
             }
-        } catch (e: Exception) {
-            Log.e(LOG_TAG, Log.getStackTraceString(e))
+        } catch (_: NoUpdateAvailableException) {
             Update(false, null, null, null, null)
         }
     }
 
     private suspend fun Activity.getReleaseUpdate(): Update {
-        val url = NimiflowUpdateSecurity.RELEASES_API
-        val headers = mapOf("Accept" to "application/vnd.github.v3+json")
-        val releases = parseJson<Array<GithubRelease>>(
-            app.get(url, headers = headers).text
+        val release = GithubReleases.getRelease(
+            GithubReleases.APK_USERNAME, GithubReleases.APK_REPOSITORY, false,
+            GithubReleases.APK_PRERELEASE, GithubReleases.APK_CONTENT_TYPE
         )
-        val found = releases.asSequence()
-            .filter { !it.prerelease && !it.draft }
-            .mapNotNull { release ->
-                val code = NimiflowUpdateSecurity.tagVersion(release.tagName)
-                    ?: return@mapNotNull null
-                if (code <= BuildConfig.VERSION_CODE) return@mapNotNull null
-                val asset = release.assets.singleOrNull {
-                    it.name == NimiflowUpdateSecurity.assetName(code) &&
-                        NimiflowUpdateSecurity.releaseVersion(it.browserDownloadUrl) == code &&
-                        it.size in 1..NimiflowUpdateSecurity.MAX_APK_BYTES &&
-                        (it.contentType == "application/vnd.android.package-archive" ||
-                            it.contentType == "application/octet-stream")
-                } ?: return@mapNotNull null
-                Triple(code, release, asset)
-            }
-            .maxByOrNull { it.first }
-            ?: return Update(false, null, null, null, null)
-
-        return Update(true, found.third.browserDownloadUrl, "Nimiflow " + found.first,
-            found.second.body, found.second.nodeId)
+        return Update(true, release.downloadUrl, release.displayName, release.changeLog, release.nodeId)
     }
 
     private val updateLock = Mutex()
@@ -171,7 +153,18 @@ object InAppUpdater {
             return false
         }
 
-        val update = getAppUpdate(installPrerelease)
+        val update = try {
+            getAppUpdate(installPrerelease)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "Official update check failed", e)
+            if (!checkAutoUpdate) {
+                runOnUiThread { showToast(R.string.nimiflow_update_check_failed, Toast.LENGTH_LONG) }
+                return true // Error was handled; do not show a false "latest version" toast.
+            }
+            return false
+        }
         if (!update.shouldUpdate || update.updateURL == null) {
             return false
         }

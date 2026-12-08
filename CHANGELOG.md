@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.2 (74) — Experiment 04.3
+
+- Increase phone navigation minimum height and measure system insets without clipping labels.
+- Improve latest-version and update error dialogs; share release discovery between both updater paths.
+- Add periodic official release notifications and notification permission settings. Tap an alert to review the signed update.
+- Add regression coverage for release selection and invalid APK assets.
+
 ## 1.0.0-rc.1 (73) — Experiment 04, candidate
 
 - Five labeled phone navigation tabs with consistent outline icons; existing navigation IDs and TV rail remain unchanged.

@@ -21,6 +21,7 @@ import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.network.initClient
 import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.services.BackupWorkManager
+import com.lagradost.cloudstream3.services.NimiflowUpdateWorker
 import com.lagradost.cloudstream3.ui.BasePreferenceFragmentCompat
 import com.lagradost.cloudstream3.ui.settings.Globals.EMULATOR
 import com.lagradost.cloudstream3.ui.settings.SettingsFragment.Companion.getPref
@@ -74,6 +75,15 @@ class SettingsUpdates : BasePreferenceFragmentCompat() {
         hideKeyboard()
         setPreferencesFromResource(R.xml.settings_updates, rootKey)
         val settingsManager = PreferenceManager.getDefaultSharedPreferences(requireContext())
+
+        findPreference<androidx.preference.Preference>("nimiflow_manage_update_notifications")?.setOnPreferenceClickListener {
+            activity?.let(NimiflowUpdateWorker::requestNotifications)
+            true
+        }
+        getPref(R.string.auto_update_key)?.setOnPreferenceChangeListener { _, newValue ->
+            NimiflowUpdateWorker.configure(requireContext(), newValue as Boolean)
+            true
+        }
 
         getPref(R.string.backup_key)?.setOnPreferenceClickListener {
             BackupUtils.backup(activity)
@@ -233,7 +243,7 @@ class SettingsUpdates : BasePreferenceFragmentCompat() {
                     if (activity?.runAutoUpdate(false) == false) {
                         activity?.runOnUiThread {
                             showToast(
-                                R.string.no_update_found,
+                                R.string.nimiflow_latest_version,
                                 Toast.LENGTH_SHORT
                             )
                         }
@@ -244,7 +254,7 @@ class SettingsUpdates : BasePreferenceFragmentCompat() {
         }
 
         getPref(R.string.install_prerelease_key)?.let { pref ->
-            pref.isVisible = BuildConfig.FLAVOR == "stable"
+            pref.isVisible = false
             pref.setOnPreferenceClickListener {
                 activity?.installPreReleaseIfNeeded()
                 return@setOnPreferenceClickListener true

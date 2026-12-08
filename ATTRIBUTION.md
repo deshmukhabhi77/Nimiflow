@@ -3,7 +3,7 @@
 Nimiflow is a modified version of CloudStream (recloudstream/cloudstream). The original CloudStream authors and contributors retain copyright over their contributions. The new branding and Nimiflow-specific modifications are maintained by Abhishek Deshmukh, Dhiyugata Systems (under Swaraj Enterprises).
 
 - Original project: https://github.com/recloudstream/cloudstream
-- Corresponding modified source: https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04
+- Corresponding modified source: https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04.3
 - Main license: [GNU General Public License v3.0](LICENSE).
 - Retained third-party notices: [Mihon components](shared/src/commonMain/kotlin/com/mihon/LICENSE), [color picker component](shared/src/commonMain/kotlin/com/lagradost/cloudstream4/compose/colorpicker/LICENSE), and any other existing license files and source notices.
 

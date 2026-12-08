@@ -3,6 +3,10 @@ package com.lagradost.cloudstream3.utils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.Assert.fail
+import com.lagradost.cloudstream3.ui.settings.GithubReleases
+import com.lagradost.cloudstream4.viewmodels.NoUpdateAvailableException
+import java.io.IOException
 
 class NimiflowUpdateSecurityTest {
     @Test fun acceptsExactOfficialRelease() {
@@ -23,5 +27,31 @@ class NimiflowUpdateSecurityTest {
         ).forEach { assertNull(it, NimiflowUpdateSecurity.releaseVersion(it)) }
         listOf("v4.9.1", "pre-release", "nimiflow-v0", "nimiflow-v073", "nimiflow-v9999999999")
             .forEach { assertNull(it, NimiflowUpdateSecurity.tagVersion(it)) }
+    }
+
+    private fun release(code: Int, draft: Boolean = false, pre: Boolean = false, assetCode: Int = code): String =
+        """{"tag_name":"nimiflow-v$code","name":"Nimiflow release $code","body":"Changes","draft":$draft,"prerelease":$pre,"node_id":"node-$code","assets":[{"name":"Nimiflow-v$assetCode.apk","size":100,"browser_download_url":"https://github.com/deshmukhabhi77/Nimiflow/releases/download/nimiflow-v$code/Nimiflow-v$assetCode.apk","content_type":"application/vnd.android.package-archive"}]}"""
+
+    @Test fun selectsHighestOfficialCompatibleRelease() {
+        val file = GithubReleases.selectRelease("[${release(74)},${release(76)},${release(75)},${release(77, pre = true)},${release(78, draft = true)}]", 74)
+        assertEquals("nimiflow-v76", file.tagName)
+        assertEquals("node-76", file.nodeId)
+        assertEquals(76, NimiflowUpdateSecurity.releaseVersion(file.downloadUrl))
+    }
+
+    @Test fun reportsNoUpdateOnlyWhenNoNewerPublishedReleaseExists() {
+        for (response in listOf("[]", "[${release(74)},${release(75, pre = true)},${release(76, draft = true)}]")) {
+            try {
+                GithubReleases.selectRelease(response, 74)
+                fail("Expected no update")
+            } catch (_: NoUpdateAvailableException) { }
+        }
+    }
+
+    @Test fun rejectsNewerReleaseWithMismatchedApkRatherThanClaimLatest() {
+        try {
+            GithubReleases.selectRelease("[${release(75, assetCode = 76)}]", 74)
+            fail("Expected invalid release error")
+        } catch (_: IOException) { }
     }
 }

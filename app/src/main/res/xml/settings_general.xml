@@ -82,8 +82,8 @@
 
         <Preference android:icon="@drawable/ic_github_logo"
             android:title="@string/nimiflow_source"
-            app:summary="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04">
-            <intent android:action="android.intent.action.VIEW" android:data="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04" />
+            app:summary="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04.3">
+            <intent android:action="android.intent.action.VIEW" android:data="https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04.3" />
         </Preference>
         <Preference android:icon="@drawable/baseline_description_24"
             android:title="@string/nimiflow_support"
