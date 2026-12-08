@@ -11,11 +11,10 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.PendingIntentCompat
 import com.lagradost.cloudstream3.MainActivity
-import com.lagradost.cloudstream3.MainActivity.Companion.deleteFileOnExit
 import com.lagradost.cloudstream3.R
-import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.utils.ApkInstaller
+import com.lagradost.cloudstream3.utils.NimiflowUpdateSecurity
 import com.lagradost.cloudstream3.utils.AppContextUtils.createNotificationChannel
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.UIHelper.colorFromAttribute
@@ -62,42 +61,29 @@ class PackageInstallerService : Service() {
         try {
             Log.d("PackageInstallerService", "Downloading update: $url")
 
-            // Delete all old updates
-            ioSafe {
-                val appUpdateName = "CloudStream"
-                val appUpdateSuffix = "apk"
-
-                this@PackageInstallerService.cacheDir.listFiles()?.filter {
-                    it.name.startsWith(appUpdateName) && it.extension == appUpdateSuffix
-                }?.forEach {
-                    deleteFileOnExit(it)
-                }
-            }
-
             updateLock.withLock {
-                updateNotificationProgress(
-                    0f,
-                    ApkInstaller.InstallProgressStatus.Downloading
-                )
-
-                val body = app.get(url).body
-                val inputStream = body.byteStream()
-                installer = ApkInstaller(this)
-                val totalSize = body.contentLength()
-                var currentSize = 0
-
-                installer?.installApk(this, inputStream, totalSize, {
-                    currentSize += it
-                    // Prevent div 0
-                    if (totalSize == 0L) return@installApk
-
-                    val percentage = currentSize / totalSize.toFloat()
-                    updateNotificationProgress(
-                        percentage,
+                updateNotificationProgress(0f, ApkInstaller.InstallProgressStatus.Downloading)
+                val verifiedFile = NimiflowUpdateSecurity.downloadVerified(this, url) { downloaded, total ->
+                    if (total > 0L) updateNotificationProgress(
+                        downloaded / total.toFloat(),
                         ApkInstaller.InstallProgressStatus.Downloading
                     )
-                }) { status ->
-                    updateNotificationProgress(0f, status)
+                }
+                try {
+                    installer = ApkInstaller(this)
+                    val totalSize = verifiedFile.length()
+                    var currentSize = 0L
+                    verifiedFile.inputStream().use { input ->
+                        installer?.installApk(this, input, totalSize, { bytes ->
+                            currentSize += bytes.coerceAtLeast(0)
+                            updateNotificationProgress(
+                                (currentSize / totalSize.toFloat()).coerceIn(0f, 1f),
+                                ApkInstaller.InstallProgressStatus.Downloading
+                            )
+                        }) { status -> updateNotificationProgress(0f, status) }
+                    }
+                } finally {
+                    verifiedFile.delete()
                 }
             }
             return true

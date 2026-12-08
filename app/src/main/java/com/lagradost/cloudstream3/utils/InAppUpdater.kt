@@ -15,7 +15,6 @@ import androidx.preference.PreferenceManager
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.CommonActivity.showToast
-import com.lagradost.cloudstream3.MainActivity.Companion.deleteFileOnExit
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mvvm.logError
@@ -24,23 +23,16 @@ import com.lagradost.cloudstream3.services.PackageInstallerService
 import com.lagradost.cloudstream3.utils.AppContextUtils.setDefaultFocus
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
-import com.lagradost.cloudstream3.utils.GitInfo.currentCommitHash
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import okio.BufferedSink
-import okio.buffer
-import okio.sink
 import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
 
 object InAppUpdater {
-    private const val GITHUB_USER_NAME = "deshmukhabhi77"
-    private const val GITHUB_REPO = "Nimiflow"
-
     private const val PRERELEASE_PACKAGE_NAME = "com.dhiyugata.nimiflow.prerelease"
     private const val LOG_TAG = "InAppUpdater"
 
@@ -55,23 +47,12 @@ object InAppUpdater {
     @Serializable
     private data class GithubRelease(
         @JsonProperty("tag_name") @SerialName("tag_name") val tagName: String, // Version code
-        @JsonProperty("body") @SerialName("body") val body: String, // Description
+        @JsonProperty("body") @SerialName("body") val body: String? = null, // Description
         @JsonProperty("assets") @SerialName("assets") val assets: List<GithubAsset>,
         @JsonProperty("target_commitish") @SerialName("target_commitish") val targetCommitish: String, // Branch
         @JsonProperty("prerelease") @SerialName("prerelease") val prerelease: Boolean,
+        @JsonProperty("draft") @SerialName("draft") val draft: Boolean = false,
         @JsonProperty("node_id") @SerialName("node_id") val nodeId: String,
-    )
-
-    @Serializable
-    private data class GithubObject(
-        @JsonProperty("sha") @SerialName("sha") val sha: String, // SHA-256 hash
-        @JsonProperty("type") @SerialName("type") val type: String,
-        @JsonProperty("url") @SerialName("url") val url: String,
-    )
-
-    @Serializable
-    private data class GithubTag(
-        @JsonProperty("object") @SerialName("object") val githubObject: GithubObject,
     )
 
     @Serializable
@@ -88,7 +69,8 @@ object InAppUpdater {
             when {
                 // No updates on debug version
                 BuildConfig.DEBUG -> Update(false, null, null, null, null)
-                BuildConfig.FLAVOR == "prerelease" || installPrerelease -> getPreReleaseUpdate()
+                // No separate Nimiflow prerelease channel is published yet.
+                BuildConfig.FLAVOR != "stable" || installPrerelease -> Update(false, null, null, null, null)
                 else -> getReleaseUpdate()
             }
         } catch (e: Exception) {
@@ -98,123 +80,55 @@ object InAppUpdater {
     }
 
     private suspend fun Activity.getReleaseUpdate(): Update {
-        val url = "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/releases"
+        val url = NimiflowUpdateSecurity.RELEASES_API
         val headers = mapOf("Accept" to "application/vnd.github.v3+json")
-        val response = parseJson<Array<GithubRelease>>(
+        val releases = parseJson<Array<GithubRelease>>(
             app.get(url, headers = headers).text
-        ).toList()
-
-        val versionRegex = Regex("""(.*?((\d+)\.(\d+)\.(\d+))\.apk)""")
-        val versionRegexLocal = Regex("""(.*?((\d+)\.(\d+)\.(\d+)).*)""")
-        val foundList = response.filter { rel ->
-            !rel.prerelease
-        }.sortedWith(compareBy { release ->
-            release.assets.firstOrNull { it.contentType == "application/vnd.android.package-archive" }?.name?.let { it1 ->
-                versionRegex.find(it1)?.groupValues?.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                }
+        )
+        val found = releases.asSequence()
+            .filter { !it.prerelease && !it.draft }
+            .mapNotNull { release ->
+                val code = NimiflowUpdateSecurity.tagVersion(release.tagName)
+                    ?: return@mapNotNull null
+                if (code <= BuildConfig.VERSION_CODE) return@mapNotNull null
+                val asset = release.assets.singleOrNull {
+                    it.name == NimiflowUpdateSecurity.assetName(code) &&
+                        NimiflowUpdateSecurity.releaseVersion(it.browserDownloadUrl) == code &&
+                        it.size in 1..NimiflowUpdateSecurity.MAX_APK_BYTES &&
+                        (it.contentType == "application/vnd.android.package-archive" ||
+                            it.contentType == "application/octet-stream")
+                } ?: return@mapNotNull null
+                Triple(code, release, asset)
             }
-        }).toList()
+            .maxByOrNull { it.first }
+            ?: return Update(false, null, null, null, null)
 
-        val found = foundList.lastOrNull()
-        val foundAsset = found?.assets?.getOrNull(0)
-        val foundVersion = foundAsset?.name?.let { versionRegex.find(it) }
-
-        if (foundVersion == null) {
-            return Update(false, null, null, null, null)
-        }
-
-        val currentVersion = packageName?.let {
-            packageManager.getPackageInfo(it, 0)
-        }
-
-        val shouldUpdate = if (foundAsset.browserDownloadUrl.isBlank()) {
-            false
-        } else {
-            currentVersion?.versionName?.let { versionName ->
-                versionRegexLocal.find(versionName)?.groupValues?.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                }
-            }?.compareTo(
-                foundVersion.groupValues.let {
-                    it[3].toInt() * 100_000_000 + it[4].toInt() * 10_000 + it[5].toInt()
-                })!! < 0
-        }
-
-        return Update(
-            shouldUpdate,
-            foundAsset.browserDownloadUrl,
-            foundVersion.groupValues[2],
-            found.body,
-            found.nodeId
-        )
-    }
-
-    private suspend fun Activity.getPreReleaseUpdate(): Update {
-        val tagUrl =
-            "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/git/ref/tags/pre-release"
-        val releaseUrl = "https://api.github.com/repos/$GITHUB_USER_NAME/$GITHUB_REPO/releases"
-        val headers = mapOf("Accept" to "application/vnd.github.v3+json")
-        val response = parseJson<Array<GithubRelease>>(
-            app.get(releaseUrl, headers = headers).text
-        ).toList()
-
-        val found = response.lastOrNull { rel ->
-            rel.prerelease || rel.tagName == "pre-release"
-        }
-
-        val foundAsset = found?.assets?.filter { it ->
-            it.contentType == "application/vnd.android.package-archive"
-        }?.getOrNull(0)
-
-        if (foundAsset == null) {
-            return Update(false, null, null, null, null)
-        }
-
-        val tagResponse = parseJson<GithubTag>(app.get(tagUrl, headers = headers).text)
-        val updateCommitHash = tagResponse.githubObject.sha.trim().take(7)
-        Log.d(LOG_TAG, "Fetched GitHub tag: $updateCommitHash")
-
-        return Update(
-            currentCommitHash() != updateCommitHash,
-            foundAsset.browserDownloadUrl,
-            updateCommitHash,
-            found.body,
-            found.nodeId
-        )
+        return Update(true, found.third.browserDownloadUrl, "Nimiflow " + found.first,
+            found.second.body, found.second.nodeId)
     }
 
     private val updateLock = Mutex()
 
     private suspend fun Activity.downloadUpdate(url: String): Boolean {
-        try {
-            Log.d(LOG_TAG, "Downloading update: $url")
-            val appUpdateName = "Nimiflow"
-            val appUpdateSuffix = "apk"
-
-            // Delete all old updates
-            this.cacheDir.listFiles()?.filter {
-                it.name.startsWith(appUpdateName) && it.extension == appUpdateSuffix
-            }?.forEach { deleteFileOnExit(it) }
-
-            val downloadedFile = File.createTempFile(appUpdateName, ".$appUpdateSuffix")
-            val sink: BufferedSink = downloadedFile.sink().buffer()
-
+        return try {
             updateLock.withLock {
-                sink.writeAll(app.get(url).body.source())
-                sink.close()
-                openApk(this, Uri.fromFile(downloadedFile))
+                val downloadedFile = NimiflowUpdateSecurity.downloadVerified(this, url)
+                try {
+                    openApk(this, Uri.fromFile(downloadedFile))
+                } catch (e: Exception) {
+                    downloadedFile.delete()
+                    throw e
+                }
             }
-
-            return true
+            true
         } catch (e: Exception) {
             logError(e)
-            return false
+            false
         }
     }
 
-    private fun openApk(context: Context, uri: Uri) = safe {
-        val path = uri.path ?: return@safe
+    private fun openApk(context: Context, uri: Uri) {
+        val path = requireNotNull(uri.path)
         val contentUri = FileProvider.getUriForFile(
             context, BuildConfig.APPLICATION_ID + ".provider", File(path)
         )
@@ -222,7 +136,7 @@ object InAppUpdater {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-            data = contentUri
+            setDataAndType(contentUri, "application/vnd.android.package-archive")
         }
         context.startActivity(installIntent)
     }
