@@ -42,4 +42,26 @@ class APIRepositoryObserverTest {
         assertTrue(repo.load("https://example.com/movie") is Resource.Success)
         assertEquals(2, loads)
     }
+
+    @Test fun responseCacheEvictsOldestAtConfiguredLimit() = runBlocking {
+        var loads = 0
+        val api = object : MainAPI() {
+            override var name = "BoundedResponseCacheRegression"
+            override var mainUrl = "https://example.com"
+            override suspend fun load(url: String): LoadResponse {
+                loads++
+                return newMovieLoadResponse("Example", url, TvType.Movie, "video")
+            }
+        }
+        afterPluginsLoadedEvent.invoke(true)
+        val repo = APIRepository(api)
+        repeat(APIRepository.CACHE_SIZE + 1) { index ->
+            assertTrue(repo.load("https://example.com/movie/$index") is Resource.Success)
+        }
+        assertEquals(APIRepository.CACHE_SIZE + 1, loads)
+        assertTrue(repo.load("https://example.com/movie/1") is Resource.Success)
+        assertEquals(APIRepository.CACHE_SIZE + 1, loads)
+        assertTrue(repo.load("https://example.com/movie/0") is Resource.Success)
+        assertEquals(APIRepository.CACHE_SIZE + 2, loads)
+    }
 }

@@ -1,20 +1,20 @@
-name: Nimiflow Experiment 03.2 - Permanent Signing
+name: Nimiflow Experiment 04 - Release Candidate
 
 on:
   push:
-    branches: [experiment-03.2]
+    branches: [experiment-04]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nimiflow-experiment032-${{ github.ref }}
+  group: nimiflow-experiment04-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/experiment-03.2'
+    if: github.ref == 'refs/heads/experiment-04'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -88,6 +88,12 @@ jobs:
             ./gradlew help --refresh-dependencies --no-configuration-cache --stacktrace --info
           fi
 
+      - name: Run release-candidate regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testStableReleaseUnitTest --tests 'com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest' --tests 'com.lagradost.cloudstream3.ui.APIRepositoryObserverTest' --no-configuration-cache --stacktrace
+
       - name: Compile stable release without access to signing secrets
         shell: bash
         run: |
@@ -116,12 +122,12 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           shopt -s nullglob
           apks=(app/build/outputs/apk/stable/release/*-unsigned.apk)
-          test "${#apks[@]}" -gt 0
+          test "${#apks[@]}" -eq 1 # one universal APK for the official release asset
           mkdir -p dist
           for apk in "${apks[@]}"; do
             name="$(basename "$apk" -unsigned.apk)"
             "$tools/zipalign" -P 16 -f 4 "$apk" "$private_dir/aligned.apk"
-            out="dist/Nimiflow-03.2-$name.apk"
+            out="dist/Nimiflow-v73.apk"
             "$tools/apksigner" sign --ks "$private_dir/release.p12" --ks-type PKCS12 --ks-key-alias "$NIMIFLOW_KEY_ALIAS" --ks-pass env:NIMIFLOW_STORE_PASSWORD --key-pass env:NIMIFLOW_KEY_PASSWORD --out "$out" "$private_dir/aligned.apk"
             "$tools/zipalign" -c -P 16 4 "$out"
             report="$("$tools/apksigner" verify --verbose --print-certs "$out")"
@@ -129,6 +135,11 @@ jobs:
             test "$fingerprint" = "$expected"
             package="$("$tools/aapt" dump badging "$out" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
             test "$package" = com.dhiyugata.nimiflow
+            "$tools/aapt" dump badging "$out" > "$private_dir/badging.txt"
+            grep -F "versionCode='73'" "$private_dir/badging.txt"
+            grep -F "versionName='1.0.0-rc.1'" "$private_dir/badging.txt"
+            echo "APK bytes: $(stat -c %s "$out")"
+            sha256sum "$out"
             echo "Verified release package: $package"
             echo "Signing certificate SHA-256: $fingerprint"
             rm -f "$private_dir/aligned.apk"
@@ -137,7 +148,7 @@ jobs:
       - name: Upload verified signed release APK only
         uses: actions/upload-artifact@v4
         with:
-          name: Nimiflow-Experiment-03.2-release
+          name: Nimiflow-1.0.0-rc.1
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 14

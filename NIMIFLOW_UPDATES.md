@@ -5,3 +5,5 @@ Experiment 03.2.1 accepts only stable, non-draft releases from deshmukhabhi77/Ni
 The updater checks the exact initial HTTPS asset URL, package ID, archive version code, and the SHA-256 fingerprints of the installed and downloaded signing certificates before either installation method is given the APK. Android performs its own installation verification as well. The separate inherited pre-release channel is disabled until a Nimiflow-specific channel is implemented. No automatic publication. Existing release signing secrets remain unchanged.
 
 Experiment 03.2.2 corrects the active Compose GithubReleases/GithubViewModel/ApkUpdater path as well as retaining the legacy updater restrictions. Version code 71. The empty official release channel is treated as no update available.
+
+Experiment 04 release candidate: version code 73, version name 1.0.0-rc.1. Keep candidates in Actions artifacts or marked pre-releases; stable updater ignores prereleases. Publish a final tested APK under a new higher code, with the matching tag and filename. Keep the exact corresponding source commit available.
