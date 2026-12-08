@@ -52,6 +52,7 @@ open class ParentItemAdapter(
     }
 
     data class ParentItemHolder(val binding: ViewBinding) : ViewHolderState<Bundle>(binding) {
+        var paginationListener: RecyclerView.OnScrollListener? = null
         override fun save(): Bundle = Bundle().apply {
             val recyclerView = (binding as? HomepageParentBinding)?.homeChildRecyclerview
             putParcelable(
@@ -82,7 +83,10 @@ open class ParentItemAdapter(
     ) {
         val binding = holder.view
         if (binding !is HomepageParentBinding) return
-        (binding.homeChildRecyclerview.adapter as? HomeChildItemAdapter)?.submitList(item.list.list)
+        (binding.homeChildRecyclerview.adapter as? HomeChildItemAdapter)?.apply {
+            hasNext = item.hasNext
+            submitList(item.list.list)
+        }
     }
 
     override fun onBindContent(
@@ -127,8 +131,9 @@ open class ParentItemAdapter(
             )
             homeChildMoreInfo.text = info.name
 
-            homeChildRecyclerview.addOnScrollListener(object :
-                RecyclerView.OnScrollListener() {
+            val parentHolder = holder as? ParentItemHolder
+            parentHolder?.paginationListener?.let(homeChildRecyclerview::removeOnScrollListener)
+            val paginationListener = object : RecyclerView.OnScrollListener() {
                 var expandCount = 0
                 val name = item.list.name
 
@@ -151,12 +156,14 @@ open class ParentItemAdapter(
                         }"
                     )*/
                     //!recyclerView.canScrollHorizontally(1)
-                    if (!recyclerView.isRecyclerScrollable() && hasNext && expandCount != count) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE && !recyclerView.isRecyclerScrollable() && hasNext && expandCount != count) {
                         expandCount = count
                         expandCallback?.invoke(name)
                     }
                 }
-            })
+            }
+            parentHolder?.paginationListener = paginationListener
+            homeChildRecyclerview.addOnScrollListener(paginationListener)
 
             //(recyclerView.adapter as HomeChildItemAdapter).notifyDataSetChanged()
             if (isLayout(PHONE or EMULATOR)) {

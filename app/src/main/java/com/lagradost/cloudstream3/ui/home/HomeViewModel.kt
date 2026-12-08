@@ -51,7 +51,10 @@ import com.lagradost.cloudstream3.utils.DataStoreHelper.getLastWatched
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getResultWatchState
 import com.lagradost.cloudstream3.utils.DataStoreHelper.getViewPos
 import com.lagradost.cloudstream3.utils.downloader.DownloadObjects
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import java.util.EnumSet
@@ -213,6 +216,7 @@ class HomeViewModel : ViewModel() {
     private var isCurrentlyLoadingName: String? = null
     private fun loadAndCancel(api: MainAPI) {
         //println("loaded ${api.name}")
+        addJob?.cancel()
         onGoingLoad?.cancel()
         isCurrentlyLoadingName = api.name
         onGoingLoad = load(api)
@@ -229,51 +233,40 @@ class HomeViewModel : ViewModel() {
         MutableLiveData<Resource<Map<String, ExpandableHomepageList>>>(Resource.Loading())
     val page: LiveData<Resource<Map<String, ExpandableHomepageList>>> = _page
 
-    val lock: MutableSet<String> = mutableSetOf()
+    val lock: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 
     suspend fun expandAndReturn(name: String): ExpandableHomepageList? {
-        if (lock.contains(name)) return null
-        lock += name
-
-        repo?.apply {
-            waitForHomeDelay()
-
-            expandable[name]?.let { current ->
-                debugAssert({ !current.hasNext }) {
-                    "Expand called when not needed"
-                }
-
-                val nextPage = current.currentPage + 1
-                val next = getMainPage(nextPage, mainPage.indexOfFirst { it.name == name })
-                if (next is Resource.Success) {
-                    next.value.filterNotNull().forEach { main ->
-                        main.items.forEach { newList ->
-                            val key = newList.name
-                            expandable[key]?.apply {
-                                hasNext = main.hasNext
-                                currentPage = nextPage
-
-                                debugWarning({ newList.list.any { outer -> this.list.list.any { it.url == outer.url } } }) {
-                                    "Expanded contained an item that was previously already in the list\n${list.name} = ${this.list.list}\n${newList.name} = ${newList.list}"
-                                }
-
-                                this.list.list += newList.list
-                                this.list.list.distinctBy { it.url } // just to be sure we are not adding the same shit for some reason
-                            } ?: debugWarning {
-                                "Expanded an item not in main load named $key, current list is ${expandable.keys}"
-                            }
+        val activeRepo = repo ?: return null
+        val lockKey = activeRepo.name + "\\u0000" + name
+        if (!lock.add(lockKey)) return null
+        try {
+            val current = expandable[name] ?: return null
+            if (!current.hasNext) return current
+            activeRepo.waitForHomeDelay()
+            if (repo !== activeRepo) return null
+            val nextPage = current.currentPage + 1
+            val next = activeRepo.getMainPage(nextPage, activeRepo.mainPage.indexOfFirst { it.name == name })
+            currentCoroutineContext().ensureActive()
+            if (repo !== activeRepo) return null
+            if (next is Resource.Success) {
+                next.value.filterNotNull().forEach { main ->
+                    main.items.forEach { newList ->
+                        expandable[newList.name]?.apply {
+                            hasNext = main.hasNext
+                            currentPage = nextPage
+                            val seen = this.list.list.mapTo(HashSet()) { it.url }
+                            this.list.list += newList.list.filter { seen.add(it.url) }
                         }
                     }
-                } else {
-                    current.hasNext = false
                 }
+            } else {
+                current.hasNext = false
             }
-            _page.postValue(Resource.Success(expandable))
+            _page.postValue(Resource.Success(expandable.toMap()))
+            return expandable[name]
+        } finally {
+            lock.remove(lockKey)
         }
-
-        lock -= name
-
-        return expandable[name]
     }
 
     // this is soo over engineered, but idk how I can make it clean without making the main api harder to use :pensive:
@@ -310,9 +303,16 @@ class HomeViewModel : ViewModel() {
 
     private var addJob: Job? = null
     fun loadMoreHomeScrollResponses() {
-        addJob = ioSafe {
-            updatePreviewResponses(previewResponses, previewResponsesAdded, currentShuffledList, 1)
-            _preview.postValue(Resource.Success((previewResponsesAdded.size < currentShuffledList.size) to previewResponses))
+        if (addJob?.isActive == true) return
+        val activeRepo = repo ?: return
+        addJob = viewModelScope.launchSafe {
+            if (repo !== activeRepo) return@launchSafe
+            withContext(Dispatchers.IO) {
+                updatePreviewResponses(previewResponses, previewResponsesAdded, currentShuffledList, 1)
+            }
+            if (repo === activeRepo) {
+                _preview.postValue(Resource.Success((previewResponsesAdded.size < currentShuffledList.size) to previewResponses.toList()))
+            }
         }
     }
 
@@ -357,6 +357,9 @@ class HomeViewModel : ViewModel() {
                         }
                     }
 
+                    currentCoroutineContext().ensureActive()
+                    // Make the provider rows available while preview details load.
+                    _page.postValue(Resource.Success(expandable.toMap()))
                     val items = data.value.mapNotNull { it?.items }.flatten()
 
 
@@ -396,7 +399,9 @@ class HomeViewModel : ViewModel() {
                     } else {
                         _preview.postValue(Resource.Success((previewResponsesAdded.size < currentShuffledList.size) to previewResponses))
                     }
-                    _page.postValue(Resource.Success(expandable))
+                    _page.postValue(Resource.Success(expandable.toMap()))
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     _randomItems.postValue(emptyList())
                     logError(e)

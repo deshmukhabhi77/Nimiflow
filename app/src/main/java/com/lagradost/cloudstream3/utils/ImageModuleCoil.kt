@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream3.utils
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -38,14 +40,15 @@ object ImageLoader {
     private const val TAG = "CoilImgLoader"
     internal fun buildImageLoader(context: PlatformContext): ImageLoader {
         val isBrokenHardware = hasPotentialBrokenHardware()
+        val lowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice != false
         return ImageLoader.Builder(context)
-            .crossfade(200)
+            .crossfade(if (lowRam) 0 else 120)
             .allowHardware(SDK_INT >= 28 && !isBrokenHardware)
             .diskCachePolicy(CachePolicy.ENABLED)
             .networkCachePolicy(CachePolicy.ENABLED)
             .memoryCache {
-                MemoryCache.Builder().maxSizePercent(context, 0.1)//10 % of heap for mem-cache
-                    .strongReferencesEnabled(false)
+                MemoryCache.Builder().maxSizePercent(context, if (lowRam) 0.06 else 0.1)
+                    .strongReferencesEnabled(!lowRam)
                     .build()
             }
             .diskCache {
@@ -81,8 +84,7 @@ object ImageLoader {
             eventListener(object : EventListener() {
                 override fun onError(request: ImageRequest, result: ErrorResult) {
                     super.onError(request, result)
-                    Log.e(TAG, "Image load error: ${result.throwable.message ?: result.throwable}")
-                    Log.e(TAG, "  URL: ${request.data}")
+                    Log.e(TAG, "Image load error: ${result.throwable.javaClass.simpleName}")
                     Log.e(TAG, "  allowHardware: ${request.allowHardware}")
                     Log.e(TAG, "  hardware: ${Build.HARDWARE}, board: ${Build.BOARD}")
                 }
@@ -98,7 +100,10 @@ object ImageLoader {
     ) {
         // clear image to avoid loading & flickering issue at fast scrolling (~recycler view/lazy column)
         this.dispose()
-        if (imageData == null) return
+        if (imageData == null) {
+            setImageDrawable(null)
+            return
+        }
         // setImageResource is better than coil3 on resources due to attr
         if (imageData is Int) {
             this.setImageResource(imageData); return

@@ -63,7 +63,6 @@ class APIRepository(val api: MainAPI) {
             }
         }
 
-        private var cacheIndex: Int = 0
         const val CACHE_SIZE = 20
 
         fun getTimeout(desired: Long?): Long {
@@ -105,12 +104,9 @@ class APIRepository(val api: MainAPI) {
                     val add = SavedLoadResponse(unixTime, response, lookingForHash)
 
                     cache.withLock {
-                        if (cache.size > CACHE_SIZE) {
-                            cache[cacheIndex] = add // rolling cache
-                            cacheIndex = (cacheIndex + 1) % CACHE_SIZE
-                        } else {
-                            cache.add(add)
-                        }
+                        cache.removeAll { it.hash == lookingForHash || unixTime - it.unixTime >= 600L }
+                        while (cache.size >= CACHE_SIZE) cache.removeAt(0)
+                        cache.add(add)
                     }
                 } ?: throw ErrorLoadingException()
             }

@@ -59,6 +59,7 @@ import com.lagradost.cloudstream3.utils.downloader.DownloadFileManagement.saniti
 import com.lagradost.cloudstream3.utils.extractorApis
 import com.lagradost.cloudstream3.utils.txt
 import dalvik.system.PathClassLoader
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -590,13 +591,18 @@ object PluginManager {
     /**
      * @return True if successful, false if not
      * */
-    internal suspend fun loadPlugin(context: Context, file: File, data: PluginData): Boolean {
+    private val pluginLoadLocks = Array(32) { Mutex() }
+
+    internal suspend fun loadPlugin(context: Context, file: File, data: PluginData): Boolean =
+        pluginLoadLocks[(file.absolutePath.hashCode() and Int.MAX_VALUE) % pluginLoadLocks.size].withLock {
+        if (synchronized(plugins) { plugins.containsKey(file.absolutePath) }) return@withLock true
         val fileName = file.nameWithoutExtension
         val filePath = file.absolutePath
         currentlyLoading = fileName
-        Log.i(TAG, "Loading plugin: $data")
+        Log.i(TAG, "Loading plugin: ${data.internalName}")
+        var registered = false
 
-        return try {
+        try {
             // In case of Android 14+ then
             try {
                 // Set the file as read-only and log if it fails
@@ -613,7 +619,7 @@ object PluginManager {
             loader.getResourceAsStream("manifest.json").use { stream ->
                 if (stream == null) {
                     Log.e(TAG, "Failed to load plugin  $fileName: No manifest found")
-                    return false
+                    return@withLock false
                 }
                 InputStreamReader(stream).use { reader ->
                     manifest = parseJson<BasePlugin.Manifest>(reader.readText())
@@ -636,9 +642,9 @@ object PluginManager {
             // Sets with the proper version
             setPluginData(data.copy(version = version))
 
-            if (plugins.containsKey(filePath)) {
+            if (synchronized(plugins) { plugins.containsKey(filePath) }) {
                 Log.i(TAG, "Plugin with name $name already exists")
-                return true
+                return@withLock true
             }
 
             pluginInstance.filename = file.absolutePath
@@ -660,6 +666,7 @@ object PluginManager {
             synchronized(plugins) {
                 plugins[filePath] = pluginInstance
             }
+            registered = true
             synchronized(classLoaders) {
                 classLoaders[loader] = pluginInstance
             }
@@ -672,17 +679,19 @@ object PluginManager {
                 pluginInstance.load()
             }
             Log.i(TAG, "Loaded plugin ${data.internalName} successfully")
-            currentlyLoading = null
             true
         } catch (e: Throwable) {
+            if (registered) runCatching { unloadPlugin(filePath) }
+            if (e is CancellationException) throw e
             Log.e(TAG, "Failed to load $file: ${Log.getStackTraceString(e)}")
             showToast(
                 // context.getActivity(), // we are not always on the main thread
                 context.getString(R.string.plugin_load_fail).format(fileName),
                 Toast.LENGTH_LONG
             )
-            currentlyLoading = null
             false
+        } finally {
+            if (currentlyLoading == fileName) currentlyLoading = null
         }
     }
 

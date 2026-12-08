@@ -76,8 +76,15 @@ class CloudStreamApp : Application(), SingletonImageLoader.Factory {
         // buildImageLoader(applicationContext)
 
         ExceptionHandler(filesDir.resolve("last_error")) {
-            val intent = context!!.packageManager.getLaunchIntentForPackage(context!!.packageName)
-            startActivity(Intent.makeRestartActivityTask(intent!!.component))
+            // Avoid repeated automatic launches if the app crashes again immediately.
+            val restartMarker = filesDir.resolve("nimiflow_last_auto_restart")
+            val now = System.currentTimeMillis()
+            val previous = (if (restartMarker.isFile) restartMarker.readText().toLongOrNull() else null) ?: 0L
+            if (previous <= now && now - previous >= 60_000L) {
+                restartMarker.writeText(now.toString())
+                val intent = packageManager.getLaunchIntentForPackage(packageName)
+                intent?.component?.let { startActivity(Intent.makeRestartActivityTask(it)) }
+            }
         }.also {
             exceptionHandler = it
             Thread.setDefaultUncaughtExceptionHandler(it)

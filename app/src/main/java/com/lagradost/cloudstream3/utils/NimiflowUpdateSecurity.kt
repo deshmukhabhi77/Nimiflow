@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.app
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.security.MessageDigest
 
@@ -72,14 +74,21 @@ internal object NimiflowUpdateSecurity {
                     file.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
                         var count = 0L
+                        var lastReported = 0L
+                        val coroutine = currentCoroutineContext()
                         while (true) {
+                            coroutine.ensureActive()
                             val read = input.read(buffer)
                             if (read < 0) break
                             count += read
                             check(count <= MAX_APK_BYTES)
                             output.write(buffer, 0, read)
-                            progress(count, total)
+                            if (count - lastReported >= 256 * 1024) {
+                                progress(count, total)
+                                lastReported = count
+                            }
                         }
+                        progress(count, total)
                         check(count > 0 && (total == -1L || count == total))
                     }
                 }
