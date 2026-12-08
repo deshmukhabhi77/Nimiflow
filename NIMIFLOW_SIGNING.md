@@ -1,24 +1,23 @@
-# Nimiflow permanent release signing
+# Nimiflow permanent signing — Experiment 03.2
 
-The application is a GPL CloudStream fork. Keep the original license and source attribution. The internal namespace and extension API remain unchanged.
+Stable baseline: device-tested Experiment 03.1. No changes to application source, UI, extension APIs or branding.
 
-The independent release package is `com.dhiyugata.nimiflow`. Test builds use `com.dhiyugata.nimiflow.debug` and are not interchangeable with the release package. Existing CloudStream installations and test data are not automatically migrated.
+## Owner setup (Windows PowerShell)
 
-## One-time owner setup
+Install Java 17 and GitHub CLI if needed. Android Studio is not required. Authenticate with `gh auth login`. Run the following commands locally in a private directory, not in the Git repository:
 
-Generate a private PKCS12 keystore on a trusted machine with Java installed (Android Studio is not required):
-
-```sh
+```powershell
 keytool -genkeypair -storetype PKCS12 -keystore nimiflow-release.p12 -alias nimiflow -keyalg RSA -keysize 3072 -validity 10000
+keytool -exportcert -storetype PKCS12 -keystore nimiflow-release.p12 -alias nimiflow -file nimiflow-cert.der
+[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path nimiflow-release.p12).Path)) | gh secret set NIMIFLOW_KEYSTORE_BASE64 --repo deshmukhabhi77/Nimiflow
+gh secret set NIMIFLOW_STORE_PASSWORD --repo deshmukhabhi77/Nimiflow
+"nimiflow" | gh secret set NIMIFLOW_KEY_ALIAS --repo deshmukhabhi77/Nimiflow
+gh secret set NIMIFLOW_KEY_PASSWORD --repo deshmukhabhi77/Nimiflow
+(Get-FileHash nimiflow-cert.der -Algorithm SHA256).Hash.ToLowerInvariant() | gh secret set NIMIFLOW_CERT_SHA256 --repo deshmukhabhi77/Nimiflow
 ```
 
-Use a strong unique password. Keep an offline backup of the keystore and password. Never commit either to the repository or upload them as artifacts. Create a base64 representation locally and add the following repository Actions secrets in Settings → Secrets and variables → Actions:
+Use the same password for the PKCS12 store and key. If an existing production key is already in use, reuse it instead of generating a replacement. Store encrypted offline backups of the key and password separately. Never paste credentials into chat, commit them to Git, or upload them as build artifacts. Review and protect workflows that can access repository secrets.
 
-- NIMIFLOW_KEYSTORE_BASE64: base64 of the PKCS12 file
-- NIMIFLOW_STORE_PASSWORD: keystore password
-- NIMIFLOW_KEY_ALIAS: nimiflow
-- NIMIFLOW_KEY_PASSWORD: key password (normally the same as the store password for PKCS12)
+The workflow requires all five secrets and fails closed. Gradle compiles the unsigned release without signing credentials. The separate signing step checks the owner's pinned certificate fingerprint, aligns and signs each APK, verifies the signature, alignment, package and certificate identity, and uploads only verified signed APKs. No debug fallback. Temporary signing material is deleted on exit.
 
-With all four secrets present, the Experiment 02 workflow builds a signed stable release APK and verifies its package and signature. If no secrets are present it builds a temporary debug APK instead. If only some secrets are present, it fails instead of silently changing the signing identity. To trigger the updated build after adding secrets, use a new commit on experiment-02 or rerun the workflow. Compare the signing certificate SHA-256 printed in build logs for all later releases. Preserve this key and increment the version code for every release.
-
-The workflow does not publish a release automatically. Do not distribute the debug APK as a production release.
+Rerun the Experiment 03.2 workflow after setting secrets. Release application ID: `com.dhiyugata.nimiflow`. Previous debug package: `com.dhiyugata.nimiflow.debug`. These are different applications and data is not automatically transferred. Back up the debug app and restore using supported import options after installing the release. Keep the debug app until data restoration is verified. Future release updates require this same certificate and increasing version codes. Keep the key for the life of the application. Do not publish a release before device testing.
