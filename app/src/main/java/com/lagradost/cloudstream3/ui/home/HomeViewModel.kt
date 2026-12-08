@@ -122,7 +122,7 @@ class HomeViewModel : ViewModel() {
         loadStoredData()
     }
 
-    var repo: APIRepository? = null
+    @Volatile var repo: APIRepository? = null
 
     private val _apiName = MutableLiveData<String>()
     val apiName: LiveData<String> = _apiName
@@ -149,7 +149,7 @@ class HomeViewModel : ViewModel() {
     private val _resumeWatching = MutableLiveData<List<SearchResponse>>()
     private val _preview = MutableLiveData<Resource<Pair<Boolean, List<LoadResponse>>>>()
     private val previewResponses = CopyOnWriteArrayList<LoadResponse>()
-    private val previewResponsesAdded = mutableSetOf<String>()
+    private val previewResponsesAdded = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     val resumeWatching: LiveData<List<SearchResponse>> = _resumeWatching
     val preview: LiveData<Resource<Pair<Boolean, List<LoadResponse>>>> = _preview
@@ -279,15 +279,15 @@ class HomeViewModel : ViewModel() {
         current: MutableList<LoadResponse>,
         alreadyAdded: MutableSet<String>,
         shuffledList: List<SearchResponse>,
-        size: Int
+        size: Int,
+        activeRepo: APIRepository
     ): Int {
         var count = 0
 
         val addItems = arrayListOf<SearchResponse>()
         for (searchResponse in shuffledList) {
-            if (!alreadyAdded.contains(searchResponse.url)) {
+            if (alreadyAdded.add(searchResponse.url)) {
                 addItems.add(searchResponse)
-                previewResponsesAdded.add(searchResponse.url)
                 if (++count >= size) {
                     break
                 }
@@ -295,20 +295,22 @@ class HomeViewModel : ViewModel() {
         }
 
         val add = addItems.amap { searchResponse ->
-            repo?.load(searchResponse.url)
-        }.mapNotNull { if (it != null && it is Resource.Success) it.value else null }
+            activeRepo.load(searchResponse.url)
+        }.mapNotNull { if (it is Resource.Success) it.value else null }
+        currentCoroutineContext().ensureActive()
+        if (repo !== activeRepo) return 0
         current.addAll(add)
         return add.size
     }
 
     private var addJob: Job? = null
     fun loadMoreHomeScrollResponses() {
-        if (addJob?.isActive == true) return
+        if (addJob?.isActive == true || _preview.value !is Resource.Success) return
         val activeRepo = repo ?: return
         addJob = viewModelScope.launchSafe {
             if (repo !== activeRepo) return@launchSafe
             withContext(Dispatchers.IO) {
-                updatePreviewResponses(previewResponses, previewResponsesAdded, currentShuffledList, 1)
+                updatePreviewResponses(previewResponses, previewResponsesAdded, currentShuffledList, 1, activeRepo)
             }
             if (repo === activeRepo) {
                 _preview.postValue(Resource.Success((previewResponsesAdded.size < currentShuffledList.size) to previewResponses.toList()))
@@ -317,16 +319,14 @@ class HomeViewModel : ViewModel() {
     }
 
     private fun load(api: MainAPI): Job = ioSafe {
-        repo = //if (api != null) {
-            APIRepository(api)
-        //} else {
-        //    autoloadRepo()
-        //}
+        val activeRepo = APIRepository(api)
+        repo = activeRepo
+        currentShuffledList = emptyList()
 
-        _apiName.postValue(repo?.name)
+        _apiName.postValue(activeRepo.name)
         _randomItems.postValue(listOf())
 
-        if (repo?.hasMainPage != true) {
+        if (!activeRepo.hasMainPage) {
             _page.postValue(Resource.Success(emptyMap()))
             _preview.postValue(Resource.Failure(false, "No homepage"))
             return@ioSafe
@@ -338,7 +338,10 @@ class HomeViewModel : ViewModel() {
         // cancel the current preview expand as that is no longer relevant
         addJob?.cancel()
 
-        when (val data = repo?.getMainPage(1, null)) {
+        val data = activeRepo.getMainPage(1, null)
+        currentCoroutineContext().ensureActive()
+        if (repo !== activeRepo) return@ioSafe
+        when (data) {
             is Resource.Success -> {
                 try {
                     expandable.clear()
@@ -382,8 +385,11 @@ class HomeViewModel : ViewModel() {
                                 previewResponses,
                                 previewResponsesAdded,
                                 randomItems,
-                                3
+                                3,
+                                activeRepo
                             )
+                            currentCoroutineContext().ensureActive()
+                            if (repo !== activeRepo) return@ioSafe
 
                             _randomItems.postValue(randomItems)
                             currentShuffledList = randomItems
@@ -417,7 +423,7 @@ class HomeViewModel : ViewModel() {
 
             else -> Unit
         }
-        isCurrentlyLoadingName = null
+        if (repo === activeRepo) isCurrentlyLoadingName = null
     }
 
     fun click(callback: SearchClickCallback) {

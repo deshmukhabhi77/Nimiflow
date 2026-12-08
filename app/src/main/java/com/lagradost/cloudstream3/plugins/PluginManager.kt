@@ -595,7 +595,7 @@ object PluginManager {
 
     internal suspend fun loadPlugin(context: Context, file: File, data: PluginData): Boolean =
         pluginLoadLocks[(file.absolutePath.hashCode() and Int.MAX_VALUE) % pluginLoadLocks.size].withLock {
-        if (synchronized(plugins) { plugins.containsKey(file.absolutePath) }) return@withLock true
+        if (data.isOnline && synchronized(plugins) { plugins.containsKey(file.absolutePath) }) return@withLock true
         val fileName = file.nameWithoutExtension
         val filePath = file.absolutePath
         currentlyLoading = fileName

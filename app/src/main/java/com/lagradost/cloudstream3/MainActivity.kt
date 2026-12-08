@@ -2079,7 +2079,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
     suspend fun checkGithubConnectivity(): Boolean {
         return try {
             app.get(
-                "https://raw.githubusercontent.com/recloudstream/.github/master/connectivitycheck",
+                "https://raw.githubusercontent.com/deshmukhabhi77/Nimiflow/experiment-04/connectivitycheck",
                 timeout = 5
             ).text.trim() == "ok"
         } catch (t: Throwable) {

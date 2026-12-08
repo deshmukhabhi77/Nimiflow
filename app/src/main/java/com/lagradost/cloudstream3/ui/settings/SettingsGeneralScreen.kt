@@ -278,7 +278,7 @@ object SettingsGeneralScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(R.string.nimiflow_company),
                         subtitle = stringResource(R.string.nimiflow_maintainer),
-                        icon = painterResource(R.drawable.nimiflow_launcher)
+                        icon = painterResource(R.drawable.ic_launcher_foreground)
                     ),
                     Preference.PreferenceItem.InfoPreference(
                         title = stringResource(R.string.nimiflow_attribution)

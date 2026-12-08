@@ -101,7 +101,7 @@
 
     </PreferenceCategory>
     <PreferenceCategory android:title="@string/nimiflow_about">
-        <Preference android:icon="@drawable/nimiflow_launcher"
+        <Preference android:icon="@drawable/ic_launcher_foreground"
             android:title="@string/nimiflow_company"
             android:selectable="false"
             app:summary="@string/nimiflow_maintainer" />
