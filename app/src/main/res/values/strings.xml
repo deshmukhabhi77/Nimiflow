@@ -209,7 +209,7 @@
     <string name="automatic_plugin_download_mode_title">Select mode to filter plugins download</string>
     <string name="automatic_plugin_download_summary">Automatically install all not yet installed plugins from added repositories.</string>
     <string name="updates_settings">Show app updates</string>
-    <string name="updates_settings_des">Automatically search for new updates after starting the app.</string>
+    <string name="updates_settings_des">Check for official Nimiflow releases at startup and periodically in the background. Notification permission is required for background alerts.</string>
     <string name="redo_setup_process">Redo setup process</string>
     <string name="install_prerelease">Install pre-release version</string>
     <string name="prerelease_already_installed">Pre-release is already installed.</string>
@@ -833,4 +833,13 @@
     <string name="nimiflow_upstream_docs">CloudStream upstream documentation (compatibility reference)</string>
     <string name="nimiflow_about">About Nimiflow</string>
     <string name="nimiflow_attribution">Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain their copyright. Source code and license are available in the Nimiflow repository.</string>
+    <string name="nimiflow_latest_version">You are in latest version !</string>
+    <string name="nimiflow_installed_version">Installed version: %1$s</string>
+    <string name="nimiflow_update_check_failed">Could not check for Nimiflow updates. Please try again.</string>
+    <string name="nimiflow_update_notifications">Manage update notifications</string>
+    <string name="nimiflow_update_notifications_summary">Allow Android notifications to receive new version alerts.</string>
+    <string name="nimiflow_update_channel">Nimiflow updates</string>
+    <string name="nimiflow_update_channel_description">Official Nimiflow release notifications</string>
+    <string name="nimiflow_update_available">New Nimiflow update available</string>
+    <string name="nimiflow_update_notification_body">%1$s is available. Tap to review and download the signed update.</string>
 </resources>

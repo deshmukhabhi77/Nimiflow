@@ -20,6 +20,7 @@ import com.lagradost.cloudstream3.MainActivityScreen
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.services.BackupWorkManager
+import com.lagradost.cloudstream3.services.NimiflowUpdateWorker
 import com.lagradost.cloudstream3.ui.settings.SettingsFragmentScreen.launchSafe
 import com.lagradost.cloudstream3.utils.BackupUtils
 import com.lagradost.cloudstream3.utils.BackupUtils.restorePrompt
@@ -126,7 +127,17 @@ object SettingsUpdatesScreen : SearchableSettings {
                         title = stringResource(R.string.updates_settings),
                         subtitle = stringResource(R.string.updates_settings_des),
                         icon = painterResource(R.drawable.notifications_active_24px),
-                        preference = settings.updates.showAppUpdates
+                        preference = settings.updates.showAppUpdates,
+                        onValueChanged = { enabled ->
+                            CloudStreamApp.context?.let { NimiflowUpdateWorker.configure(it, enabled) }
+                            true
+                        }
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(R.string.nimiflow_update_notifications),
+                        subtitle = stringResource(R.string.nimiflow_update_notifications_summary),
+                        icon = painterResource(R.drawable.notifications_active_24px),
+                        onClick = { activity?.let(NimiflowUpdateWorker::requestNotifications) }
                     )
                 )
             ),

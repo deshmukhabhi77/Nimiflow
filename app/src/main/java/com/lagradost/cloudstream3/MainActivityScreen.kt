@@ -14,6 +14,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -25,6 +26,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lagradost.cloudstream3.mvvm.getStackTracePretty
 import com.lagradost.cloudstream3.plugins.PluginManager
+import com.lagradost.cloudstream3.services.NimiflowUpdateWorker
 import com.lagradost.cloudstream3.ui.settings.ApkUpdater
 import com.lagradost.cloudstream3.ui.settings.GithubReleases
 import com.lagradost.cloudstream3.ui.settings.GithubReleases.APK_CONTENT_TYPE
@@ -87,6 +89,16 @@ object MainActivityScreen : Screen {
     @Composable
     fun GithubView() {
         val updateViewModel = githubViewModel() ?: return
+        val activity = LocalActivity.current as? MainActivity
+        LaunchedEffect(activity, updateViewModel) {
+            activity?.pendingNimiflowUpdateCheck?.collect { requested ->
+                if (requested) {
+                    activity.pendingNimiflowUpdateCheck.value = false
+                    NimiflowUpdateWorker.clearNotification(activity)
+                    updateViewModel.onAction(SearchForUpdate)
+                }
+            }
+        }
         val state by updateViewModel.state.collectAsState()
         GithubState(state, updateViewModel::onAction)
     }
@@ -147,8 +159,10 @@ object MainActivityScreen : Screen {
                 if (!dialog.isFromUser) return
 
                 cancelable = true
-                title = stringResource(R.string.no_update_found)
-                body = {}
+                title = stringResource(R.string.nimiflow_latest_version)
+                body = {
+                    Text(stringResource(R.string.nimiflow_installed_version, BuildConfig.VERSION_NAME))
+                }
                 confirmButton = {
                     WhiteButton(text = stringResource(R.string.ok), onClick = {
                         onAction(Dismiss)
@@ -250,8 +264,8 @@ object MainActivityScreen : Screen {
         }
 
         AlertDialog(
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-            containerColor = MaterialTheme.colorScheme.background,
+            properties = DialogProperties(usePlatformDefaultWidth = true, dismissOnBackPress = cancelable, dismissOnClickOutside = cancelable),
+            containerColor = MaterialTheme.colorScheme.surface,
             onDismissRequest = {
                 if (cancelable) {
                     onAction(Dismiss)

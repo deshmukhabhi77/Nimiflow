@@ -1,67 +1,93 @@
 package com.lagradost.cloudstream3.ui.settings
 
-import com.fasterxml.jackson.annotation.JsonProperty
-import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.utils.NimiflowUpdateSecurity
 import com.lagradost.cloudstream4.viewmodels.NoUpdateAvailableException
 import com.lagradost.cloudstream4.viewmodels.GithubFile
 import com.lagradost.cloudstream4.viewmodels.GithubRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 object GithubReleases : GithubRepository {
     @Serializable
     private data class GithubAsset(
-        @JsonProperty("name") @SerialName("name") val name: String,
-        @JsonProperty("size") @SerialName("size") val size: Int, // Size in bytes
-        @JsonProperty("browser_download_url") @SerialName("browser_download_url") val browserDownloadUrl: String,
-        @JsonProperty("content_type") @SerialName("content_type") val contentType: String, // application/vnd.android.package-archive
-        @JsonProperty("digest") @SerialName("digest") val digest: String? = null, // sha256:..., may be null
+        val name: String,
+        val size: Int,
+        @SerialName("browser_download_url") val browserDownloadUrl: String,
+        @SerialName("content_type") val contentType: String,
+        val digest: String? = null,
     )
 
     @Serializable
     private data class GithubRelease(
-        @JsonProperty("tag_name") @SerialName("tag_name") val tagName: String, // Version code
-        @JsonProperty("body") @SerialName("body") val body: String? = null, // Description
-        @JsonProperty("assets") @SerialName("assets") val assets: List<GithubAsset>,
-        @JsonProperty("target_commitish") @SerialName("target_commitish") val targetCommitish: String, // Branch
-        @JsonProperty("prerelease") @SerialName("prerelease") val prerelease: Boolean,
-        @JsonProperty("draft") @SerialName("draft") val draft: Boolean = false,
-        @JsonProperty("node_id") @SerialName("node_id") val nodeId: String,
-        @JsonProperty("created_at") @SerialName("created_at") val createdAt: String, // YYYY-MM-DDTHH:MM:SSZ
-    )
-
-    @Serializable
-    private data class GithubObject(
-        @JsonProperty("sha") @SerialName("sha") val sha: String, // SHA-256 hash
-        //@JsonProperty("type") @SerialName("type") val type: String,
-        ///@JsonProperty("url") @SerialName("url") val url: String,
-    )
-
-    @Serializable
-    private data class GithubTag(
-        //@JsonProperty("node_id") @SerialName("node_id") val nodeId: String,
-        @JsonProperty("object") @SerialName("object") val githubObject: GithubObject,
+        @SerialName("tag_name") val tagName: String,
+        val name: String? = null,
+        val body: String? = null,
+        val assets: List<GithubAsset>,
+        val prerelease: Boolean,
+        val draft: Boolean,
+        @SerialName("node_id") val nodeId: String,
     )
 
     const val APK_USERNAME = "deshmukhabhi77"
     const val APK_REPOSITORY = "Nimiflow"
     const val APK_PRERELEASE = "pre-release"
     const val APK_CONTENT_TYPE = "application/vnd.android.package-archive"
+    private val json = Json { ignoreUnknownKeys = true }
 
-    private val defaultHeaders = mapOf("Accept" to "application/vnd.github.v3+json")
+    // Independent HTTPS client also works when WorkManager starts a cold process.
+    // Never use extension cookies, custom headers or an insecure TLS client here.
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .callTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
 
-    @Throws
-    override suspend fun getSha(
-        userName: String,
-        repository: String,
-        tag: String,
-    ): String {
+    internal fun selectRelease(response: String, installedCode: Int): GithubFile {
+        val releases = json.decodeFromString<List<GithubRelease>>(response)
+        val newer = releases.asSequence()
+            .filter { !it.prerelease && !it.draft }
+            .mapNotNull { release ->
+                val code = NimiflowUpdateSecurity.tagVersion(release.tagName) ?: return@mapNotNull null
+                if (code <= installedCode) null else code to release
+            }.toList()
+        val found = newer.mapNotNull { (code, release) ->
+            val asset = release.assets.singleOrNull {
+                it.name == NimiflowUpdateSecurity.assetName(code) &&
+                    NimiflowUpdateSecurity.releaseVersion(it.browserDownloadUrl) == code &&
+                    it.size in 1..NimiflowUpdateSecurity.MAX_APK_BYTES &&
+                    (it.contentType == APK_CONTENT_TYPE || it.contentType == "application/octet-stream")
+            } ?: return@mapNotNull null
+            Triple(code, release, asset)
+        }.maxByOrNull { it.first }
+        if (found == null) {
+            if (newer.isNotEmpty()) throw IOException("A newer Nimiflow release does not have a matching APK yet.")
+            throw NoUpdateAvailableException()
+        }
+        val label = found.second.name?.trim()?.take(100)?.takeIf { it.isNotEmpty() }
+        return GithubFile(
+            digest = found.third.digest,
+            downloadUrl = found.third.browserDownloadUrl,
+            displayName = if (label == null) "Nimiflow " + found.first else "$label (build ${found.first})",
+            changeLog = found.second.body.orEmpty(),
+            tagName = found.second.tagName,
+            nodeId = found.second.nodeId
+        )
+    }
+
+    override suspend fun getSha(userName: String, repository: String, tag: String): String {
         throw NoUpdateAvailableException()
     }
 
-    @Throws
     override suspend fun getRelease(
         userName: String,
         repository: String,
@@ -71,30 +97,17 @@ object GithubReleases : GithubRepository {
     ): GithubFile {
         if (BuildConfig.DEBUG || prerelease || userName != APK_USERNAME || repository != APK_REPOSITORY)
             throw NoUpdateAvailableException()
-        val releases = app.get(
-            url = NimiflowUpdateSecurity.RELEASES_API,
-            headers = defaultHeaders
-        ).parsed<List<GithubRelease>>()
-        val found = releases.asSequence()
-            .filter { !it.prerelease && !it.draft }
-            .mapNotNull { release ->
-                val code = NimiflowUpdateSecurity.tagVersion(release.tagName) ?: return@mapNotNull null
-                if (code <= BuildConfig.VERSION_CODE) return@mapNotNull null
-                val asset = release.assets.singleOrNull {
-                    it.name == NimiflowUpdateSecurity.assetName(code) &&
-                        NimiflowUpdateSecurity.releaseVersion(it.browserDownloadUrl) == code &&
-                        it.size in 1..NimiflowUpdateSecurity.MAX_APK_BYTES &&
-                        (it.contentType == APK_CONTENT_TYPE || it.contentType == "application/octet-stream")
-                } ?: return@mapNotNull null
-                Triple(code, release, asset)
-            }.maxByOrNull { it.first } ?: throw NoUpdateAvailableException()
-        return GithubFile(
-            digest = found.third.digest,
-            downloadUrl = found.third.browserDownloadUrl,
-            displayName = "Nimiflow " + found.first,
-            changeLog = found.second.body.orEmpty(),
-            tagName = found.second.tagName,
-            nodeId = found.second.nodeId
-        )
+        return withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(NimiflowUpdateSecurity.RELEASES_API)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "Nimiflow-Updater")
+                .header("Cache-Control", "no-cache")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("Nimiflow update check failed (HTTP ${response.code}).")
+                selectRelease(response.body?.string() ?: throw IOException("Empty GitHub response"), BuildConfig.VERSION_CODE)
+            }
+        }
     }
 }

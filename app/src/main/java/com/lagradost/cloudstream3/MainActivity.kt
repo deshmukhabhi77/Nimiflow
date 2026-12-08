@@ -37,6 +37,7 @@ import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.marginStart
+import androidx.core.view.ViewCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavController
@@ -91,6 +92,8 @@ import com.lagradost.cloudstream3.plugins.PluginManager.___DO_NOT_CALL_FROM_A_PL
 import com.lagradost.cloudstream3.plugins.PluginManager.loadSinglePlugin
 import com.lagradost.cloudstream3.receivers.VideoDownloadRestartReceiver
 import com.lagradost.cloudstream3.services.SubscriptionWorkManager
+import com.lagradost.cloudstream3.services.NimiflowUpdateWorker
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.lagradost.cloudstream3.syncproviders.AccountManager
 import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.APP_STRING
 import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.APP_STRING_PLAYER
@@ -197,6 +200,7 @@ import kotlin.reflect.full.createInstance
 import kotlin.system.exitProcess
 
 class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCallback {
+    internal val pendingNimiflowUpdateCheck = MutableStateFlow(false)
     companion object {
         var activityResultLauncher: ActivityResultLauncher<Intent>? = null
 
@@ -641,6 +645,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
     override fun onResume() {
         super.onResume()
+        safe { NimiflowUpdateWorker.configure(this) }
         afterPluginsLoadedEvent += ::onAllPluginsLoaded
         setActivityInstance(this)
         try {
@@ -738,6 +743,11 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
     private fun handleAppIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.getBooleanExtra(NimiflowUpdateWorker.OPEN_UPDATE_CHECK, false)) {
+            intent.removeExtra(NimiflowUpdateWorker.OPEN_UPDATE_CHECK)
+            pendingNimiflowUpdateCheck.value = true
+            return
+        }
         val str = intent.dataString
         loadCache()
 
@@ -1288,10 +1298,13 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         binding?.apply {
             fixSystemBarsPadding(
                 navView,
-                heightResId = R.dimen.nav_view_height,
+                // Phone uses wrap_content and a larger minimum height so labels and
+                // the bottom system inset are measured together, not clipped.
+                heightResId = if (isLayout(TV or EMULATOR)) R.dimen.nav_view_height else null,
                 padTop = false,
                 overlayCutout = false
             )
+            ViewCompat.requestApplyInsets(navView)
 
             fixSystemBarsPadding(
                 navRailView,
