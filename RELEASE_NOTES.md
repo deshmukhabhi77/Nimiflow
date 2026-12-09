@@ -1,13 +1,12 @@
-# Nimiflow 1.0.0
+# Nimiflow 1.0.1-rc.1 — private testing build
 
-First official production version of Nimiflow, maintained by **Dhiyugata Systems (under Swaraj Enterprises)** and **Abhishek Deshmukh**.
+Unpublished development candidate (version code 76). Not a stable release. Maintained by Dhiyugata Systems (under Swaraj Enterprises) and Abhishek Deshmukh.
 
-- AMOLED interface, Flow Play logo and five labeled navigation tabs.
-- Existing library, search, playback, downloads, backups and compatible user-selected extensions.
-- Improved homepage pagination, caching and crash recovery from the tested release candidate.
-- Official Nimiflow update checks and background notifications (permission and Android scheduling apply).
-- Signed with the existing permanent release certificate.
+- Compact, scrollable update dialog with download size and clearer main actions.
+- Clearer download and verification feedback; prevent duplicate update taps.
+- Independent HTTPS APK downloader with restricted redirects and retained permanent certificate validation.
+- Eleven required regression tests. All existing playback, extension, navigation and user-data behavior is intended to remain compatible.
 
-**Android APK:** Nimiflow-v75.apk | **Version code:** 75 | **Package:** com.dhiyugata.nimiflow.
+Install the verified signed test artifact over a compatible 1.0.0 installation only after backing up important data. Device acceptance and a controlled download/update test remain required. No public release or tag may be created by the development workflow.
 
-Existing compatible signed Nimiflow installations can update in place. Back up important data first. No media content is hosted by this app; use only authorized sources. Original CloudStream authors and contributors retain their copyrights; Nimiflow is a modified GPL-3.0 fork, not affiliated with the upstream maintainers. See the included corresponding source, licensing notices and privacy documentation.
+Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain copyright and attribution. See LICENSE, ATTRIBUTION.md and PRIVACY.md.

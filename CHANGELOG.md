@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.1-rc.1 (76) — Experiment 06 — unpublished testing
+
+- Compact update dialog with short heading, installed/new version information, optional APK size, bounded scrollable release notes and two fixed main actions.
+- Separate verification status after transfer and clear download/check failure messages, including failures after a startup update prompt.
+- Prevent repeated update taps from restarting a download. Bind updater actions to ViewModel lifecycle.
+- Dedicated HTTPS APK download client with limited redirects to approved GitHub release-asset hosts, bounded timeouts and retained version/package/signature verification.
+- Correct checksum stream cleanup and preserve cancellation propagation.
+- Three additional updater regression tests (eleven required tests total).
+- Preserve navigation, data schema, package, media player, extension interfaces and existing signing key. No public release or tag is created.
+
 ## 1.0.0 (75) — Experiment 05
 
 - Promote the tested 1.0.0-rc.2 source to the first production version.

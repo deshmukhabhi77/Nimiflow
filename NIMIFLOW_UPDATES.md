@@ -15,3 +15,7 @@ The stable app checks at startup when Show app updates is enabled. WorkManager a
 ## Version 1.0.0 (code 75)
 
 Production tag: `nimiflow-v75`; asset: `Nimiflow-v75.apk`; title: `Nimiflow 1.0.0`. Release must be stable and published (not draft or prerelease). Use the exact successful production build commit. RC 2 (code 74) will detect this release if the owner publishes it after review. Keep version codes increasing for all later releases. Do not rename the APK or change the permanent signing key. See PUBLISH_RELEASE.md.
+
+## 1.0.1 development candidate
+
+Version 1.0.1-rc.1, code 76, is available only as a signed Actions artifact for owner testing. The public updater remains on 1.0.0 (75). The candidate uses a dedicated HTTPS download client with manual redirects to approved GitHub asset hosts and does not reuse media-provider cookies, custom TLS settings or request headers. Test downloads, cancel, storage/error handling and certificate verification with a controlled higher-version test release before publishing. Never replace the existing v75 asset. For a later final 1.0.1 build use code 77 or higher to upgrade RC testers.

@@ -18,3 +18,6 @@ The 1.0.0 production changes do not add a remote telemetry or crash-reporting se
 Manage update checks and update notification permission in Settings > Updates and Backup. Remove downloads and backups using the relevant app or Android file controls. Export any data you wish to keep before clearing app storage or uninstalling. Remote account/sync data and exported backups may need separate deletion. Contact the maintainer via the official repository for app issues; support is not provided by the original CloudStream maintainers.
 
 This notice describes inspected source paths and declared permissions, not a completed traffic capture or independent privacy certification. Review dependency and device network behavior before broad distribution.
+
+### 1.0.1 development change
+The official APK download transport now uses an independent HTTPS client and limits redirect destinations to GitHub release asset hosts. Media-provider network behavior is unchanged. This does not complete the inherited dependency or network-security review.
