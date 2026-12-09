@@ -117,7 +117,13 @@ jobs:
             echo "::error::Unresolved production dependency in inventory."
             exit 1
           fi
-          git ls-files | grep -Ei '(^|/)(LICENSE|NOTICE|COPYING|AUTHORS)[^/]*
+          git ls-files | grep -Ei '(^|/)(LICENSE|NOTICE|COPYING|AUTHORS)[^/]*$' > release-audit/source-license-files.txt
+          git archive --format=zip --prefix=Nimiflow-1.0.0/ --output=release-audit/Nimiflow-1.0.0-source.zip "$GITHUB_SHA"
+          printf 'Source commit: %s\nVersion: 1.0.0\nVersion code: 75\n' "$GITHUB_SHA" > release-audit/build-provenance.txt
+          cp RELEASE_NOTES.md release-audit/
+          cp RELEASE_AUDIT.md release-audit/
+
+      - name: Sign release and verify pinned certificate
         shell: bash
         env:
           NIMIFLOW_KEYSTORE_BASE64: ${{ secrets.NIMIFLOW_KEYSTORE_BASE64 }}
@@ -176,62 +182,4 @@ jobs:
           name: Nimiflow-1.0.0
           path: dist/*.apk
           if-no-files-found: error
-          retention-days: 14
- > release-audit/source-license-files.txt
-          git archive --format=zip --prefix=Nimiflow-1.0.0/ --output=release-audit/Nimiflow-1.0.0-source.zip "$GITHUB_SHA"
-          printf 'Source commit: %s\nVersion: 1.0.0\nVersion code: 75\n' "$GITHUB_SHA" > release-audit/build-provenance.txt
-          cp RELEASE_NOTES.md release-audit/
-          cp RELEASE_AUDIT.md release-audit/
-
-      - name: Sign release and verify pinned certificate
-        shell: bash
-        env:
-          NIMIFLOW_KEYSTORE_BASE64: ${{ secrets.NIMIFLOW_KEYSTORE_BASE64 }}
-          NIMIFLOW_STORE_PASSWORD: ${{ secrets.NIMIFLOW_STORE_PASSWORD }}
-          NIMIFLOW_KEY_ALIAS: ${{ secrets.NIMIFLOW_KEY_ALIAS }}
-          NIMIFLOW_KEY_PASSWORD: ${{ secrets.NIMIFLOW_KEY_PASSWORD }}
-          NIMIFLOW_CERT_SHA256: ${{ secrets.NIMIFLOW_CERT_SHA256 }}
-        run: |
-          set -euo pipefail
-          umask 077
-          private_dir="$(mktemp -d "$RUNNER_TEMP/nimiflow-signing.XXXXXX")"
-          trap 'rm -rf "$private_dir"' EXIT
-          printf '%s' "$NIMIFLOW_KEYSTORE_BASE64" | base64 --decode > "$private_dir/release.p12"
-          unset NIMIFLOW_KEYSTORE_BASE64
-          expected="$(printf '%s' "$NIMIFLOW_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
-          actual="$(keytool -exportcert -storetype PKCS12 -keystore "$private_dir/release.p12" -alias "$NIMIFLOW_KEY_ALIAS" -storepass:env NIMIFLOW_STORE_PASSWORD | sha256sum | cut -d ' ' -f1)"
-          test "$actual" = "$expected"
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          shopt -s nullglob
-          apks=(app/build/outputs/apk/stable/release/*-unsigned.apk)
-          test "${#apks[@]}" -eq 1 # one universal APK for the official release asset
-          mkdir -p dist
-          for apk in "${apks[@]}"; do
-            name="$(basename "$apk" -unsigned.apk)"
-            "$tools/zipalign" -P 16 -f 4 "$apk" "$private_dir/aligned.apk"
-            out="dist/Nimiflow-v75.apk"
-            "$tools/apksigner" sign --ks "$private_dir/release.p12" --ks-type PKCS12 --ks-key-alias "$NIMIFLOW_KEY_ALIAS" --ks-pass env:NIMIFLOW_STORE_PASSWORD --key-pass env:NIMIFLOW_KEY_PASSWORD --out "$out" "$private_dir/aligned.apk"
-            "$tools/zipalign" -c -P 16 4 "$out"
-            report="$("$tools/apksigner" verify --verbose --print-certs "$out")"
-            fingerprint="$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
-            test "$fingerprint" = "$expected"
-            package="$("$tools/aapt" dump badging "$out" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
-            test "$package" = com.dhiyugata.nimiflow
-            "$tools/aapt" dump badging "$out" > "$private_dir/badging.txt"
-            grep -F "versionCode='75'" "$private_dir/badging.txt"
-            grep -F "versionName='1.0.0'" "$private_dir/badging.txt"
-            echo "APK bytes: $(stat -c %s "$out")"
-            sha256sum "$out"
-            echo "Verified release package: $package"
-            echo "Signing certificate SHA-256: $fingerprint"
-            rm -f "$private_dir/aligned.apk"
-          done
-
-      - name: Upload verified signed release APK only
-        uses: actions/upload-artifact@v4
-        with:
-          name: Nimiflow-1.0.0
-          path: dist/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
