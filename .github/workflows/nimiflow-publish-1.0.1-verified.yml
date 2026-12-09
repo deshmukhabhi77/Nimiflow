@@ -1,0 +1,119 @@
+name: Publish verified Nimiflow 1.0.1
+on:
+  push:
+    branches: [publish-1.0.1-verified]
+    paths: ['.github/workflows/nimiflow-publish-1.0.1-verified.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: nimiflow-v77-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.ref == 'refs/heads/publish-1.0.1-verified' && github.event.before == '6ccb41ad1eedc3b3314fc04df624ff396204353d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: deshmukhabhi77/Nimiflow
+      BUILD_RUN: '48263203282'
+      SOURCE_SHA: 6ccb41ad1eedc3b3314fc04df624ff396204353d
+      APK_SHA: 22f0c3b815f0212761780c073bf087b18589a6e16e3f251b13b8e2c8b7334eb2
+      RELEASE_TAG: nimiflow-v77
+    steps:
+      - name: Confirm exact successful build job and unpublished version
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/$BUILD_RUN" | jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .head_branch == "release-1.0.1" and .status == "completed"'
+          gh api "repos/$REPO/actions/runs/$BUILD_RUN/jobs?per_page=100" > jobs.json
+          python3 - <<'PY'
+          import json
+          jobs = json.load(open("jobs.json"))["jobs"]
+          build = next(j for j in jobs if j["id"] == 148161981451)
+          assert build["conclusion"] == "success"
+          steps = {s["name"]: s["conclusion"] for s in build["steps"]}
+          for name in ("Run 1.0.1 regression tests", "Compile stable release without access to signing secrets", "Sign release and verify pinned certificate", "Upload verified signed release APK only", "Upload exact source and audit evidence"):
+              assert steps[name] == "success", name
+          print("Exact production build passed all mandatory gates")
+          PY
+          gh api --paginate --slurp "repos/$REPO/releases?per_page=100" > releases.json
+          python3 - <<'PY'
+          import json, re
+          for page in json.load(open("releases.json")):
+              for release in page:
+                  tag = release["tag_name"]
+                  match = re.fullmatch(r"nimiflow-v([0-9]+)", tag)
+                  if match and int(match.group(1)) >= 77:
+                      raise SystemExit("Existing same or newer release: " + tag)
+          print("No same or newer release exists")
+          PY
+          set +e
+          git ls-remote --exit-code --tags "https://github.com/$REPO.git" "refs/tags/$RELEASE_TAG"
+          result=$?
+          set -e
+          test "$result" -eq 2
+      - name: Retrieve exact previously verified artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" -R "$REPO" -n Nimiflow-1.0.1 -D release/apk
+          gh run download "$BUILD_RUN" -R "$REPO" -n Nimiflow-1.0.1-source-and-audit -D release/audit
+          gh run download "$BUILD_RUN" -R "$REPO" -n Nimiflow-1.0.1-regression-reports -D release/tests
+          test "$(stat -c %s release/apk/Nimiflow-v77.apk)" = 76135957
+          grep -Fx "Source commit: $SOURCE_SHA" release/audit/build-provenance.txt
+          grep -Fx "Version: 1.0.1" release/audit/build-provenance.txt
+          grep -Fx "Version code: 77" release/audit/build-provenance.txt
+          test "$(awk 'NR == 1 {print $1}' release/audit/apk-sha256.txt)" = "$APK_SHA"
+          printf '%s  Nimiflow-v77.apk\n' "$APK_SHA" > release/apk/apk-sha256.txt
+          (cd release/apk && sha256sum -c apk-sha256.txt)
+          unzip -tq release/audit/Nimiflow-1.0.1-source.zip
+          test -s release/audit/runtime-dependencies.txt
+          test -s release/audit/source-license-files.txt
+          test -s release/audit/RELEASE_NOTES.md
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = {"com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest": 8, "com.lagradost.cloudstream3.ui.APIRepositoryObserverTest": 3}
+          passed = {k: set() for k in expected}
+          for path in Path("release/tests").rglob("TEST-*.xml"):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  cls = case.get("classname", "")
+                  if cls in expected:
+                      assert all(case.find(k) is None for k in ("failure", "error", "skipped")), cls
+                      passed[cls].add(case.get("name"))
+          for cls, count in expected.items():
+              assert len(passed[cls]) >= count, (cls, len(passed[cls]))
+              print(cls, len(passed[cls]), "passed")
+          PY
+      - name: Create verified draft and publish stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" \
+            release/apk/Nimiflow-v77.apk \
+            release/apk/apk-sha256.txt \
+            release/audit/Nimiflow-1.0.1-source.zip \
+            release/audit/runtime-dependencies.txt \
+            release/audit/source-license-files.txt \
+            --repo "$REPO" --target "$SOURCE_SHA" \
+            --title "Nimiflow 1.0.1" --notes-file release/audit/RELEASE_NOTES.md --draft
+          gh api --paginate --slurp "repos/$REPO/releases?per_page=100" > drafts.json
+          python3 - <<'PY'
+          import json, os
+          drafts = [r for page in json.load(open("drafts.json")) for r in page if r["tag_name"] == os.environ["RELEASE_TAG"]]
+          assert len(drafts) == 1
+          r = drafts[0]
+          assert r["draft"] and not r["prerelease"] and r["target_commitish"] == os.environ["SOURCE_SHA"]
+          assets = {a["name"]: a for a in r["assets"]}
+          assert set(assets) == {"Nimiflow-v77.apk", "apk-sha256.txt", "Nimiflow-1.0.1-source.zip", "runtime-dependencies.txt", "source-license-files.txt"}
+          assert all(a["state"] == "uploaded" and a["size"] > 0 for a in assets.values())
+          apk = assets["Nimiflow-v77.apk"]
+          assert apk["size"] == 76135957
+          assert apk["digest"] == "sha256:" + os.environ["APK_SHA"]
+          print("Draft assets verified against production checksum")
+          PY
+          gh release edit "$RELEASE_TAG" --repo "$REPO" --draft=false --prerelease=false --latest
+          gh api "repos/$REPO/releases/latest" | jq -e --arg sha "$SOURCE_SHA" '.tag_name == "nimiflow-v77" and (.draft | not) and (.prerelease | not) and .target_commitish == $sha'
+          echo "Published verified Nimiflow 1.0.1 build 77"
