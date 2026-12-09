@@ -1,11 +1,20 @@
-# Nimiflow data handling — release-candidate review
+# Nimiflow privacy and data handling
 
-Nimiflow is maintained by Dhiyugata Systems (under Swaraj Enterprises), Abhishek Deshmukh.
+Version 1.0.0 — production source review. Maintainer: Abhishek Deshmukh, Dhiyugata Systems (under Swaraj Enterprises).
 
-The current app supports local library/bookmarks, watch history, account settings, downloads, extension configuration, and backups. The app stores information needed for those features on the device, including caches and local crash diagnostics. Backups may contain personal settings and history; store them securely.
+## Local information and permissions
+The app stores information needed for its features, including library/bookmarks, watch history, account and sync settings, downloaded files, extension configuration, caches, and local crash diagnostics. Backups can contain personal information. Keep them private.
 
-The app can connect to GitHub to check for updates, to configured extension repositories, to content and image providers, and to optional account or sync services chosen by the user. Those services may receive normal network information, requests and account information required for their functionality. Extensions are third-party code and their privacy behavior varies. Their own policies and permissions apply. Only use trusted sources.
+The existing Android manifest declares network access, file/storage access (including broad storage access for the existing extension and download system), notification access via Android's runtime permission on supported versions, permission to request APK installation, package visibility for compatibility/integration, biometric support, and TV/foreground-service related permissions. Permission availability depends on Android version, settings and user approval. The application permits cleartext connections for inherited provider/player compatibility. Such connections can expose data to the network; use trustworthy HTTPS sources where supported. Some inherited provider/network paths support relaxed certificate validation. Do not treat third-party provider traffic as uniformly secure.
 
-The app retains existing local diagnostics; the candidate does not add remote crash-reporting or analytics services. This does not constitute a complete audit of every dependency or extension. Review or redact logs before sharing them. You can remove downloaded files and backups through the app or Android file management, and clear app storage or uninstall to remove app-private data (export any data you want to keep first). External files and remote sync data may require separate removal.
+## Network activity
+The official update discovery client connects to the public GitHub API for this repository over HTTPS. It checks published versions on startup and periodically when enabled (approximately six hours, subject to Android scheduling). GitHub receives normal network request information. If you choose to install an update, the APK is downloaded from an approved Nimiflow release URL, and the app checks package, version and signing certificate before passing it to Android.
 
-Contact the repository maintainer through the official Nimiflow repository for application concerns. Before public distribution, verify this notice against the final dependency and network behavior audit.
+Other existing features may contact user-selected extension repositories, media/image providers, metadata services, optional account/sync services, casting targets and other devices/services used by the player. These services may process IP addresses, requests, account credentials or tokens, and playback or sync information as required by their functions. Extensions are third-party code; their data handling, network behavior and security vary. Only install trusted extensions and use authorized content.
+
+The 1.0.0 production changes do not add a remote telemetry or crash-reporting service. This is not a guarantee that all inherited dependencies or installed extensions avoid telemetry. Redact credentials, tokens, URLs containing secrets, and personal information before sharing logs.
+
+## Controls
+Manage update checks and update notification permission in Settings > Updates and Backup. Remove downloads and backups using the relevant app or Android file controls. Export any data you wish to keep before clearing app storage or uninstalling. Remote account/sync data and exported backups may need separate deletion. Contact the maintainer via the official repository for app issues; support is not provided by the original CloudStream maintainers.
+
+This notice describes inspected source paths and declared permissions, not a completed traffic capture or independent privacy certification. Review dependency and device network behavior before broad distribution.

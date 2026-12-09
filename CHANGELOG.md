@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 (75) — Experiment 05
+
+- Promote the tested 1.0.0-rc.2 source to the first production version.
+- Preserve existing navigation, features, package identity, signing and official updater.
+- Update source/support links to the production branch; document publication and privacy review.
+- Retain the eight regression tests and add production dependency and exact-source audit artifacts.
+- No new playback, extension, storage, or performance behavior is introduced in this promotion.
+
 ## 1.0.0-rc.2 (74) — Experiment 04.3
 
 - Increase phone navigation minimum height and measure system insets without clipping labels.

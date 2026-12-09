@@ -252,9 +252,9 @@ object SettingsGeneralScreen : SearchableSettings {
                 preferenceItems = persistentListOf(
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(R.string.nimiflow_source),
-                        subtitle = "https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04.3",
+                        subtitle = "https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-05",
                         icon = painterResource(R.drawable.ic_github_logo),
-                        onClick = { CloudStreamApp.openBrowser("https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-04.3") }
+                        onClick = { CloudStreamApp.openBrowser("https://github.com/deshmukhabhi77/Nimiflow/tree/experiment-05") }
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(R.string.nimiflow_support),

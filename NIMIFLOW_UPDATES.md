@@ -11,3 +11,7 @@ Experiment 04 release candidate: version code 73, version name 1.0.0-rc.1. Keep 
 ## Experiment 04.3 (1.0.0-rc.2, version code 74)
 
 The stable app checks at startup when Show app updates is enabled. WorkManager also checks approximately every six hours with network connectivity (Android may defer execution). Allow notifications in Settings > Updates and Backup > Manage update notifications. Notification taps open the manual update dialog. A new stable release must have a higher version code, a matching `nimiflow-v<code>` tag and `Nimiflow-v<code>.apk` asset, and the same permanent signing certificate. Do not publish a candidate as a stable release. Uploading a file to the repository or Actions alone does not trigger an update. Actual installation requires the existing verification and Android installation approval. A network error is not treated as the latest version.
+
+## Version 1.0.0 (code 75)
+
+Production tag: `nimiflow-v75`; asset: `Nimiflow-v75.apk`; title: `Nimiflow 1.0.0`. Release must be stable and published (not draft or prerelease). Use the exact successful production build commit. RC 2 (code 74) will detect this release if the owner publishes it after review. Keep version codes increasing for all later releases. Do not rename the APK or change the permanent signing key. See PUBLISH_RELEASE.md.
