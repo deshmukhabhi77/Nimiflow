@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 (77) — stable update
+
+- Promote the successful 1.0.1 RC1 source; preserve package and permanent signing identity.
+- Increase version code to 77 so signed RC1 testers can upgrade.
+- Owner-authorized, one-time publication gated on all eleven regression tests, compilation, pinned signature, source provenance and artifact verification. No further playback or UI changes.
+
 ## 1.0.1-rc.1 (76) — Experiment 06 — unpublished testing
 
 - Compact update dialog with short heading, installed/new version information, optional APK size, bounded scrollable release notes and two fixed main actions.

@@ -19,3 +19,7 @@ Production tag: `nimiflow-v75`; asset: `Nimiflow-v75.apk`; title: `Nimiflow 1.0.
 ## 1.0.1 development candidate
 
 Version 1.0.1-rc.1, code 76, is available only as a signed Actions artifact for owner testing. The public updater remains on 1.0.0 (75). The candidate uses a dedicated HTTPS download client with manual redirects to approved GitHub asset hosts and does not reuse media-provider cookies, custom TLS settings or request headers. Test downloads, cancel, storage/error handling and certificate verification with a controlled higher-version test release before publishing. Never replace the existing v75 asset. For a later final 1.0.1 build use code 77 or higher to upgrade RC testers.
+
+## Stable 1.0.1 (code 77)
+
+The owner authorized publication after the RC build succeeded. The one-time release workflow must pass regression, compilation, signing and asset verification before publishing `nimiflow-v77` / `Nimiflow-v77.apk`. It cannot publish from other branches or later ordinary pushes. The previous release is not replaced. Physical-device validation, complete dependency-license review and broader network-security review remain outstanding.

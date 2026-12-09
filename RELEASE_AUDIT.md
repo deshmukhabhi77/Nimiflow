@@ -13,3 +13,7 @@ Baseline: 4b8b70228ec47620b78184e40d662a1fd5540dbd (Experiment 04.3); owner repo
 
 ## Evidence after CI
 Use the exact-source archive, runtime-dependencies.txt, source-license-files.txt, build-provenance.txt, apk-sha256.txt and regression reports in the Actions artifacts. Review the resolved inventory and complete RELEASE_CHECKLIST.md before public distribution.
+
+## 1.0.1 update audit
+
+RC1 commit 5ac4d52ae6eb5825fbe744fbbb112bf911cdde71 passed eight updater and three cache tests, compilation and pinned-signature verification (run 48247483235). Promotion changes version and publication configuration, not playback, extension, storage or data schema behavior. The RC isolates APK transport from inherited provider TLS settings and validates redirect destinations; it retains the earlier signature and package checks. A separate publish job consumes only the successful current build artifacts. The repository owner explicitly requested publication. Production tests, full dependency license/source obligations, actual device acceptance and broader privacy review are not inferred from RC CI success. The release attaches tracked source and runtime inventory, not a certification of complete external corresponding source.

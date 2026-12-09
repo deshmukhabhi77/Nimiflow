@@ -26,3 +26,14 @@
 - [ ] After stable 1.0.0 is published, launch RC 2 or manually check updates; verify official update is offered. Test periodic notification (Android scheduling may defer it).
 - [ ] Tap the update, verify Android installs version 1.0.0, data remains, and a subsequent check reports the latest version.
 - [ ] If regression found, stop distributing the faulty APK and fix with a higher version code. Never downgrade or replace an already published signed release asset.
+
+## 1.0.1 release record
+
+- [x] Owner explicitly requested the public update.
+- [x] RC1 CI passed eleven tests and permanent signing checks.
+- [ ] Stable build 77 tests, compilation and signing verification (automated gate).
+- [ ] Exact source, checksum and uploaded assets verified (automated gate).
+- [ ] Real-device update from 1.0.0 and RC1, backup/restore and later updater behavior.
+- [ ] Full third-party license/source and privacy/network review.
+
+The owner-authorized workflow gates publication on automated build and artifact checks; manual device and comprehensive legal/privacy checks are not marked complete.

@@ -1,12 +1,16 @@
-# Nimiflow 1.0.1-rc.1 — private testing build
+# Nimiflow 1.0.1
 
-Unpublished development candidate (version code 76). Not a stable release. Maintained by Dhiyugata Systems (under Swaraj Enterprises) and Abhishek Deshmukh.
+**Dhiyugata Systems (under Swaraj Enterprises)** · Maintained by Abhishek Deshmukh.
 
-- Compact, scrollable update dialog with download size and clearer main actions.
-- Clearer download and verification feedback; prevent duplicate update taps.
-- Independent HTTPS APK downloader with restricted redirects and retained permanent certificate validation.
-- Eleven required regression tests. All existing playback, extension, navigation and user-data behavior is intended to remain compatible.
+### What's new
+- Compact update dialog with scrollable notes and APK size.
+- Clearer download and verification status and error messages.
+- Prevent repeated update taps from restarting transfers.
+- Dedicated HTTPS updater with restricted GitHub asset redirects.
+- Improved checksum cleanup and cancellation handling.
 
-Install the verified signed test artifact over a compatible 1.0.0 installation only after backing up important data. Device acceptance and a controlled download/update test remain required. No public release or tag may be created by the development workflow.
+Version **1.0.1** · Build **77** · Signed APK: **Nimiflow-v77.apk**.
 
-Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain copyright and attribution. See LICENSE, ATTRIBUTION.md and PRIVACY.md.
+Install over a compatible existing Nimiflow version; back up important data first. Eleven regression tests are required before publication. Actual device behavior and the next in-app update cycle still require testing.
+
+Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain copyright. The release includes the corresponding tracked source and dependency inventory; see licensing and privacy documentation. Use authorized content and trusted extensions only.
