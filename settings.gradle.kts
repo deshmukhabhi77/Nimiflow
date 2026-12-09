@@ -2,6 +2,20 @@
 pluginManagement {
     repositories {
         google()
+        // Use Google's documented Maven Central mirror only for the pinned BuildKonfig
+        // group. Other dependencies keep their original repository configuration.
+        // This is optional for local builds; the release CI preflight selects the endpoint.
+        if (System.getenv("NIMIFLOW_BUILDKONFIG_MIRROR") == "google") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+                name = "GoogleCentralBuildKonfig"
+                content { includeGroup("com.codingfeline.buildkonfig") }
+            }
+        } else if (System.getenv("NIMIFLOW_BUILDKONFIG_MIRROR") == "repo1") {
+            maven("https://repo1.maven.org/maven2/") {
+                name = "CanonicalCentralBuildKonfig"
+                content { includeGroup("com.codingfeline.buildkonfig") }
+            }
+        }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -29,6 +43,20 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // Use Google's documented Maven Central mirror only for the pinned BuildKonfig
+        // group. Other dependencies keep their original repository configuration.
+        // This is optional for local builds; the release CI preflight selects the endpoint.
+        if (System.getenv("NIMIFLOW_BUILDKONFIG_MIRROR") == "google") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+                name = "GoogleCentralBuildKonfig"
+                content { includeGroup("com.codingfeline.buildkonfig") }
+            }
+        } else if (System.getenv("NIMIFLOW_BUILDKONFIG_MIRROR") == "repo1") {
+            maven("https://repo1.maven.org/maven2/") {
+                name = "CanonicalCentralBuildKonfig"
+                content { includeGroup("com.codingfeline.buildkonfig") }
+            }
+        }
         mavenCentral()
         mavenLocal()
         maven("https://jitpack.io")

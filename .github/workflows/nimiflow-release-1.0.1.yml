@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.ref == 'refs/heads/release-1.0.1' && github.event.before == '5ac4d52ae6eb5825fbe744fbbb112bf911cdde71'
+    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.ref == 'refs/heads/release-1.0.1' && github.event.before == 'f132f19fb69bc9c7ee5d76e96af99f6896416bcd'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -74,13 +74,36 @@ jobs:
         with:
           cache-read-only: false
 
+      - name: Check pinned BuildKonfig availability from documented repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact=com/codingfeline/buildkonfig/buildkonfig-gradle-plugin/0.21.2/buildkonfig-gradle-plugin-0.21.2.pom
+          for mirror in google repo1 canonical; do
+            case "$mirror" in
+              google) url=https://maven-central.storage-download.googleapis.com/maven2 ;;
+              repo1) url=https://repo1.maven.org/maven2 ;;
+              canonical) url=https://repo.maven.apache.org/maven2 ;;
+            esac
+            if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 45 --retry 1 --retry-delay 10 "$url/$artifact" -o "$RUNNER_TEMP/buildkonfig-pom.xml"; then
+              if grep -Fq '<artifactId>buildkonfig-gradle-plugin</artifactId>' "$RUNNER_TEMP/buildkonfig-pom.xml" &&
+                 grep -Fq '<version>0.21.2</version>' "$RUNNER_TEMP/buildkonfig-pom.xml"; then
+                echo "BuildKonfig 0.21.2 POM confirmed via $mirror"
+                echo "NIMIFLOW_BUILDKONFIG_MIRROR=$mirror" >> "$GITHUB_ENV"
+                exit 0
+              fi
+            fi
+          done
+          echo "::warning::No endpoint passed preflight. Gradle will attempt the original repositories with bounded retry."
+          echo "NIMIFLOW_BUILDKONFIG_MIRROR=canonical" >> "$GITHUB_ENV"
+
       - name: Resolve Gradle plugins with cache and bounded retry
         shell: bash
         run: |
           set -euo pipefail
           chmod +x gradlew
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          bash .github/scripts/nimiflow-gradle.sh help
+          bash .github/scripts/nimiflow-gradle.sh help --info
 
       - name: Run 1.0.1 regression tests
         shell: bash
@@ -186,7 +209,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.ref == 'refs/heads/release-1.0.1' && github.event.before == '5ac4d52ae6eb5825fbe744fbbb112bf911cdde71'
+    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.ref == 'refs/heads/release-1.0.1' && github.event.before == 'f132f19fb69bc9c7ee5d76e96af99f6896416bcd'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
