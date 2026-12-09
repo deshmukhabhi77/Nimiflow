@@ -1,0 +1,80 @@
+name: Prepare Nimiflow 1.0.0 release draft
+on:
+  push:
+    branches: [release-draft-1.0.0]
+    paths: ['.github/workflows/nimiflow-prepare-release-draft.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: nimiflow-1-0-0-release-draft
+  cancel-in-progress: false
+jobs:
+  prepare-draft:
+    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.ref == 'refs/heads/release-draft-1.0.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: deshmukhabhi77/Nimiflow
+      BUILD_RUN: '48235848780'
+      SOURCE_SHA: 05f9ea8a9f15c51a45b0dcd90cf580db59f7d2b8
+      RELEASE_TAG: nimiflow-v75
+      APK_SHA: 8dcff5c0359e7e7bb98f6fe10a0076455858f3b14653bce6f865627cc1dea9ff
+    steps:
+      - name: Verify successful production run and ensure no duplicate release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/$BUILD_RUN" | jq -e --arg sha "$SOURCE_SHA" '.conclusion == "success" and .head_sha == $sha and .head_branch == "experiment-05"'
+          existing="$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | select(.tag_name == "nimiflow-v75") | .id')"
+          if [[ -n "$existing" ]]; then
+            echo "::error::Release already exists; leaving it unchanged."
+            exit 1
+          fi
+          set +e
+          git ls-remote --exit-code --tags "https://github.com/$REPO.git" "refs/tags/$RELEASE_TAG"
+          status=$?
+          set -e
+          if [[ "$status" != 2 ]]; then
+            echo "::error::Existing tag or tag lookup error; no draft created."
+            exit 1
+          fi
+      - name: Download only the verified production build artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/apk release/audit
+          gh run download "$BUILD_RUN" -R "$REPO" -n Nimiflow-1.0.0 -D release/apk
+          gh run download "$BUILD_RUN" -R "$REPO" -n Nimiflow-1.0.0-source-and-audit -D release/audit
+          test -s release/apk/Nimiflow-v75.apk
+          test "$(stat -c %s release/apk/Nimiflow-v75.apk)" = 76127765
+          printf '%s  %s\n' "$APK_SHA" release/apk/Nimiflow-v75.apk | sha256sum -c -
+          grep -Fx "Source commit: $SOURCE_SHA" release/audit/build-provenance.txt
+          grep -Fx "Version: 1.0.0" release/audit/build-provenance.txt
+          grep -Fx "Version code: 75" release/audit/build-provenance.txt
+          test "$(awk 'NR==1 {print $1}' release/audit/apk-sha256.txt)" = "$APK_SHA"
+          unzip -tq release/audit/Nimiflow-1.0.0-source.zip
+          test -s release/audit/RELEASE_NOTES.md
+          printf '%s  Nimiflow-v75.apk\n' "$APK_SHA" > release/apk-sha256.txt
+      - name: Create draft release only and verify attached assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" \
+            release/apk/Nimiflow-v75.apk \
+            release/audit/Nimiflow-1.0.0-source.zip \
+            release/apk-sha256.txt \
+            --repo "$REPO" --target "$SOURCE_SHA" \
+            --title "Nimiflow 1.0.0" \
+            --notes-file release/audit/RELEASE_NOTES.md --draft
+          gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | select(.tag_name == "nimiflow-v75")' > release-created.json
+          jq -e --arg sha "$SOURCE_SHA" '
+            .draft == true and .prerelease == false and
+            .target_commitish == $sha and
+            .name == "Nimiflow 1.0.0" and
+            ([.assets[].name] | sort) == (["Nimiflow-v75.apk","Nimiflow-1.0.0-source.zip","apk-sha256.txt"] | sort) and
+            ([.assets[] | select(.name == "Nimiflow-v75.apk") | .size] == [76127765])
+          ' release-created.json
+          jq '{id,html_url,tag_name,target_commitish,draft,prerelease,assets:[.assets[]|{name,size}]}' release-created.json
+          echo "Draft only. Owner must complete legal, privacy and device review before publication."
