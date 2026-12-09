@@ -4,12 +4,12 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lagradost.cloudstream3.mvvm.safe
-import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream4.AppSettings
 import com.lagradost.cloudstream4.state.ActionHandler
 import com.lagradost.cloudstream4.state.DefaultStateContainer
 import com.lagradost.cloudstream4.state.SingleActiveQuery
 import com.lagradost.cloudstream4.state.StateContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -21,7 +21,7 @@ data class GithubState(
 
 @Immutable
 sealed class GithubUpdateDialogState {
-    data class Error(val error: Throwable) : GithubUpdateDialogState()
+    data class Error(val error: Throwable, val duringDownload: Boolean = false) : GithubUpdateDialogState()
     data class DownloadProgress(val progress: Long, val total: Long?) : GithubUpdateDialogState()
     object Loading : GithubUpdateDialogState()
     object NoUpdateFound : GithubUpdateDialogState()
@@ -54,6 +54,8 @@ data class GithubFile(
     val tagName: String,
     /** Unique node id */
     val nodeId: String,
+    /** Published APK size, when provided by the repository. */
+    val sizeBytes: Long? = null,
 )
 
 @Immutable
@@ -172,7 +174,8 @@ class GithubViewModel(
     override fun onAction(action: GithubAction) {
         when (action) {
             GithubAction.SearchForUpdate -> {
-                ioSafe {
+                if (state.value.dialog?.state is GithubUpdateDialogState.DownloadProgress) return
+                viewModelScope.launch {
                     searchForUpdate(prerelease = isPrerelease, fromUser = true)
                 }
             }
@@ -190,7 +193,7 @@ class GithubViewModel(
 
             GithubAction.AutoSearchForUpdate -> {
                 if (!isDebug && settings.updates.showAppUpdates.get()) {
-                    ioSafe {
+                    viewModelScope.launch {
                         searchForUpdate(prerelease = isPrerelease, fromUser = false)
                     }
                 }
@@ -201,18 +204,27 @@ class GithubViewModel(
             }
 
             is GithubAction.Update -> {
-                ioSafe {
-                    installUpdate(action.file.downloadUrl, action.file.digest)
+                val found = state.value.dialog?.state as? GithubUpdateDialogState.UpdateFound ?: return
+                if (found.file.nodeId != action.file.nodeId) return
+                // Mark explicit consent and the busy state immediately; rapid taps cannot restart the transfer.
+                updateState {
+                    copy(dialog = dialog?.copy(isFromUser = true,
+                        state = GithubUpdateDialogState.DownloadProgress(0L, found.file.sizeBytes)))
+                }
+                viewModelScope.launch {
+                    installUpdate(found.file)
                 }
             }
         }
     }
 
     /** Cancel the old update, and catch possible errors from the block and show as a new state */
-    private suspend fun dispatchUpdate(block: /* @Throws */ suspend () -> Unit) {
+    private suspend fun dispatchUpdate(duringDownload: Boolean = false, block: /* @Throws */ suspend () -> Unit) {
         updateDispatcher.launch {
             try {
                 block()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: NoUpdateAvailableException) {
                 if (isActive) updateState { copy(dialog = dialog?.copy(state = GithubUpdateDialogState.NoUpdateFound)) }
             } catch (t: Throwable) {
@@ -222,17 +234,19 @@ class GithubViewModel(
                 }
                 // Otherwise we display the error
                 updateState {
-                    copy(dialog = dialog?.copy(state = GithubUpdateDialogState.Error(t)))
+                    copy(dialog = dialog?.copy(state = GithubUpdateDialogState.Error(t, duringDownload)))
                 }
             }
         }
     }
 
-    private suspend fun installUpdate(url: String, digestPair: String?) = dispatchUpdate {
+    private suspend fun installUpdate(file: GithubFile) = dispatchUpdate(duringDownload = true) {
+        val digest = DigestPair.parse(file.digest)
+        require(file.digest == null || digest != null) { "Invalid update checksum metadata" }
         updater.update(
             settings = settings,
-            url = url,
-            digest = DigestPair.parse(digestPair),
+            url = file.downloadUrl,
+            digest = digest,
         ) { progress, total ->
             updateState {
                 copy(

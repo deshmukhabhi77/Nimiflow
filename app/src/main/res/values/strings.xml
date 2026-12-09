@@ -842,4 +842,11 @@
     <string name="nimiflow_update_channel_description">Official Nimiflow release notifications</string>
     <string name="nimiflow_update_available">New Nimiflow update available</string>
     <string name="nimiflow_update_notification_body">%1$s is available. Tap to review and download the signed update.</string>
+    <string name="nimiflow_update_size">Download size: %1$s</string>
+    <string name="nimiflow_whats_new">What’s new</string>
+    <string name="nimiflow_no_release_notes">No release notes provided.</string>
+    <string name="nimiflow_notes_truncated">See the official GitHub release page for the full notes.</string>
+    <string name="nimiflow_verifying_update">Verifying the downloaded update…</string>
+    <string name="nimiflow_update_download_help">The update could not be downloaded or verified. Check your connection and available storage, then check for updates again. No unverified APK will be installed.</string>
+    <string name="nimiflow_update_check_help">Check your internet connection and try again. A connection error does not mean you have the latest version.</string>
 </resources>

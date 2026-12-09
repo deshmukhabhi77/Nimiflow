@@ -18,6 +18,7 @@ import com.lagradost.cloudstream3.receivers.PackageInstallerStatusReceiver
 import com.lagradost.cloudstream4.AppSettings
 import com.lagradost.cloudstream4.viewmodels.AppUpdater
 import com.lagradost.cloudstream4.viewmodels.DigestPair
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -49,7 +50,9 @@ object ApkUpdater : AppUpdater {
         }
         var retain = false
         try {
+            currentCoroutineContext().ensureActive()
             if (digest != null && !isFileDigest(file, digest)) throw DigestException("Update digest mismatch")
+            currentCoroutineContext().ensureActive()
             when (settings.updates.apkInstaller.get()) {
                 0 -> file.inputStream().use { stream ->
                     packageInstallerDownloader(activity, stream, file.length(), digest, { _, _ -> })
@@ -199,6 +202,8 @@ object ApkUpdater : AppUpdater {
                 readStream = file.inputStream()
             )
             return fileDigest != null && digest.digest.contentEquals(fileDigest)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Throwable) {
             // File not found/security/read issues, not very useful errors
         }
@@ -223,19 +228,17 @@ object ApkUpdater : AppUpdater {
                 } ?: return@withContext null
 
             val context = currentCoroutineContext()
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            var read: Int
-            while ((readStream.read(buffer, 0, DEFAULT_BUFFER_SIZE)
-                    .also { read = it }) >= 0
-            ) {
-                try {
+            readStream.use { stream ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var read: Int
+                while ((stream.read(buffer, 0, DEFAULT_BUFFER_SIZE)
+                        .also { read = it }) >= 0
+                ) {
                     md.update(buffer, 0, read)
-                } catch (_: Throwable) {
-                    return@withContext null
+                    context.ensureActive()
                 }
-                context.ensureActive()
             }
-            return@withContext safe { md.digest() }
+            return@withContext md.digest()
         }
 
     @Throws

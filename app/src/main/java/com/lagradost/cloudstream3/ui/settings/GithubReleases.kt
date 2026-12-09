@@ -80,7 +80,8 @@ object GithubReleases : GithubRepository {
             displayName = if (label == null) "Nimiflow " + found.first else "$label (build ${found.first})",
             changeLog = found.second.body.orEmpty(),
             tagName = found.second.tagName,
-            nodeId = found.second.nodeId
+            nodeId = found.second.nodeId,
+            sizeBytes = found.third.size.toLong()
         )
     }
 

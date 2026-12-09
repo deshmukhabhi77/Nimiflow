@@ -4,7 +4,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 expected = {
-    "com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest": 5,
+    "com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest": 8,
     "com.lagradost.cloudstream3.ui.APIRepositoryObserverTest": 3,
 }
 observed = {name: set() for name in expected}

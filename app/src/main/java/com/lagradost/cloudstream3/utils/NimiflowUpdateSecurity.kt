@@ -5,7 +5,12 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import com.lagradost.cloudstream3.BuildConfig
-import com.lagradost.cloudstream3.app
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -27,6 +32,59 @@ internal object NimiflowUpdateSecurity {
         val match = urlPattern.matchEntire(url) ?: return null
         val code = match.groupValues[1].toIntOrNull() ?: return null
         return code.takeIf { match.groupValues[1] == match.groupValues[2] }
+    }
+
+    // Restrict every redirect to the official URL or GitHub's HTTPS release asset hosts.
+    private val releaseHosts = setOf(
+        "release-assets.githubusercontent.com",
+        "objects.githubusercontent.com",
+        "github-releases.githubusercontent.com"
+    )
+
+    internal fun isAllowedDownloadUrl(initial: String, candidate: String): Boolean {
+        if (releaseVersion(initial) == null) return false
+        if (candidate == initial) return true
+        val parsed = candidate.toHttpUrlOrNull() ?: return false
+        return parsed.isHttps && parsed.port == 443 &&
+            parsed.username.isEmpty() && parsed.password.isEmpty() &&
+            parsed.host in releaseHosts
+    }
+
+    private val downloadClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(10, TimeUnit.MINUTES)
+            .build()
+    }
+
+    private suspend fun openDownload(initial: String): Response {
+        var next = initial
+        repeat(6) {
+            currentCoroutineContext().ensureActive()
+            if (!isAllowedDownloadUrl(initial, next)) throw IOException("Unexpected update download host")
+            val request = Request.Builder().url(next)
+                .header("User-Agent", "Nimiflow-Updater")
+                .header("Accept", "application/octet-stream")
+                .header("Accept-Encoding", "identity")
+                .build()
+            val response = downloadClient.newCall(request).execute()
+            if (response.code in setOf(301, 302, 303, 307, 308)) {
+                next = response.use {
+                    val location = it.header("Location") ?: throw IOException("Missing update redirect")
+                    it.request.url.resolve(location)?.toString() ?: throw IOException("Invalid update redirect")
+                }
+            } else if (response.code == 200) {
+                return response
+            } else {
+                val status = response.code
+                response.close()
+                throw IOException("Update download failed (HTTP " + status + ")")
+            }
+        }
+        throw IOException("Too many update redirects")
     }
 
     @Suppress("DEPRECATION")
@@ -67,7 +125,8 @@ internal object NimiflowUpdateSecurity {
         // A private cache file allows verification before either installer gets any bytes.
         val file = File.createTempFile("Nimiflow-update-", ".apk", context.cacheDir)
         try {
-            app.get(url).body.use { body ->
+            openDownload(url).use { response ->
+                val body = response.body ?: throw IOException("Empty update response")
                 val total = body.contentLength()
                 check(total == -1L || total in 1L..MAX_APK_BYTES.toLong())
                 body.byteStream().use { input ->
@@ -93,7 +152,9 @@ internal object NimiflowUpdateSecurity {
                     }
                 }
             }
+            currentCoroutineContext().ensureActive()
             verifyArchive(context, file, code)
+            currentCoroutineContext().ensureActive()
             return file
         } catch (e: Throwable) {
             file.delete()

@@ -3,7 +3,10 @@ package com.lagradost.cloudstream3
 import android.text.format.Formatter.formatFileSize
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +16,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -119,8 +125,10 @@ object MainActivityScreen : Screen {
                 if (!dialog.isFromUser) return
 
                 cancelable = true
-                title = stringResource(R.string.nimiflow_update_check_failed)
-                body = { Text(text = state.error.message ?: stringResource(R.string.download_failed)) }
+                title = stringResource(if (state.duringDownload) R.string.download_failed else R.string.nimiflow_update_check_failed)
+                body = {
+                    Text(stringResource(if (state.duringDownload) R.string.nimiflow_update_download_help else R.string.nimiflow_update_check_help))
+                }
                 confirmButton = {
                     WhiteButton(text = stringResource(R.string.check_for_update), onClick = {
                         onAction(SearchForUpdate)
@@ -173,16 +181,51 @@ object MainActivityScreen : Screen {
 
             is GithubUpdateDialogState.UpdateFound -> {
                 cancelable = true
-                title = stringResource(
-                    R.string.new_update_format,
-                    (state.oldSha ?: BuildConfig.VERSION_NAME),
-                    (state.newSha ?: state.file.displayName)
-                )
+                title = stringResource(R.string.nimiflow_update_available)
                 body = {
-                    Text(
-                        text = parseMarkdown(state.file.changeLog),
-                        modifier = Modifier.verticalScroll(rememberScrollState())
-                    )
+                    val context = LocalContext.current
+                    val notes = remember(state.file.changeLog) {
+                        parseMarkdown(state.file.changeLog.take(24000))
+                    }
+                    Column(
+                        modifier = Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = state.newSha ?: state.file.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = stringResource(R.string.nimiflow_installed_version, state.oldSha ?: BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        state.file.sizeBytes?.takeIf { it > 0 }?.let { size ->
+                            Text(
+                                text = stringResource(R.string.nimiflow_update_size, formatFileSize(context, size)),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        HorizontalDivider()
+                        Text(stringResource(R.string.nimiflow_whats_new), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = if (state.file.changeLog.isBlank()) {
+                                androidx.compose.ui.text.AnnotatedString(stringResource(R.string.nimiflow_no_release_notes))
+                            } else notes,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (state.file.changeLog.length > 24000) {
+                            Text(stringResource(R.string.nimiflow_notes_truncated), style = MaterialTheme.typography.bodySmall)
+                        }
+                        BlackButton(
+                            text = stringResource(R.string.skip_update),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                onAction(SkipUpdate(state.file))
+                                onAction(Dismiss)
+                            }
+                        )
+                    }
                 }
                 confirmButton = {
                     WhiteButton(text = stringResource(R.string.update), onClick = {
@@ -190,10 +233,6 @@ object MainActivityScreen : Screen {
                     })
                 }
                 dismissButton = {
-                    BlackButton(text = stringResource(R.string.skip_update), onClick = {
-                        onAction(SkipUpdate(state.file))
-                        onAction(Dismiss)
-                    })
                     BlackButton(text = stringResource(R.string.cancel), onClick = {
                         onAction(Dismiss)
                     })
@@ -204,7 +243,7 @@ object MainActivityScreen : Screen {
                 cancelable = false
                 title = stringResource(R.string.update_notification_downloading)
                 body = {
-                    val total = state.total
+                    val total = state.total?.takeIf { it > 0L }
                     if (total != null) {
                         val progress =
                             (state.progress.toFloat() / total.toFloat()).coerceIn(0.0f, 1.0f)
@@ -213,7 +252,7 @@ object MainActivityScreen : Screen {
                                 color = MaterialTheme.colorScheme.onBackground,
                                 style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center,
-                                // Round down the progress to avoid 100%
+                                // Show transfer completion separately from installer verification
                                 text = "${(progress * 100.0f).toInt()}% (${
                                     formatFileSize(
                                         LocalContext.current,
@@ -233,6 +272,13 @@ object MainActivityScreen : Screen {
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                 progress = { progress }
                             )
+                            if (state.progress >= total) {
+                                Text(
+                                    stringResource(R.string.nimiflow_verifying_update),
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -2,6 +2,8 @@ package com.lagradost.cloudstream3.utils
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.Assert.fail
 import com.lagradost.cloudstream3.ui.settings.GithubReleases
@@ -53,5 +55,33 @@ class NimiflowUpdateSecurityTest {
             GithubReleases.selectRelease("[${release(75, assetCode = 76)}]", 74)
             fail("Expected invalid release error")
         } catch (_: IOException) { }
+    }
+
+    private val official = "https://github.com/deshmukhabhi77/Nimiflow/releases/download/nimiflow-v76/Nimiflow-v76.apk"
+
+    @Test fun acceptsOfficialAndGithubReleaseCdnUrls() {
+        listOf(
+            official,
+            "https://release-assets.githubusercontent.com/example?token=example",
+            "https://objects.githubusercontent.com/example",
+            "https://github-releases.githubusercontent.com/example"
+        ).forEach { assertTrue(it, NimiflowUpdateSecurity.isAllowedDownloadUrl(official, it)) }
+    }
+
+    @Test fun rejectsUnsafeOrUnexpectedRedirects() {
+        listOf(
+            "http://release-assets.githubusercontent.com/example",
+            "https://release-assets.githubusercontent.com.evil.example/example",
+            "https://example.com/file.apk",
+            "https://user:pass@release-assets.githubusercontent.com/example",
+            "https://release-assets.githubusercontent.com:8443/example",
+            "https://github.com/recloudstream/cloudstream/releases/download/v4.9.1/app.apk"
+        ).forEach { assertFalse(it, NimiflowUpdateSecurity.isAllowedDownloadUrl(official, it)) }
+        assertFalse(NimiflowUpdateSecurity.isAllowedDownloadUrl("https://example.com/app.apk", official))
+    }
+
+    @Test fun preservesPublishedApkSize() {
+        val result = GithubReleases.selectRelease("[" + release(76) + "]", 75)
+        assertEquals(100L, result.sizeBytes)
     }
 }
