@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.ref == 'refs/heads/publish-1.0.2-verified' && github.event.before == 'c5c807b4ef37580ea6ff1da6e770f46b78d66296'
+    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.ref == 'refs/heads/publish-1.0.2-verified' && github.event.before == '22ec9b4a116cc37fd6a53983afeb2cce8eea30db'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -51,7 +51,7 @@ jobs:
           ' release/artifacts.json
           gh api "repos/$REPO/releases/latest" | jq -e '.tag_name == "nimiflow-v77"'
           gh api --paginate "repos/$REPO/releases?per_page=100" |
-            jq -s -e 'flatten | all(.tag_name != "nimiflow-v78") and all((.tag_name | try capture("^nimiflow-v(?<code>[0-9]+)$").code | tonumber catch 0) < 78)'
+            jq -s -e 'flatten | all(.[]; .tag_name != "nimiflow-v78" and ((.tag_name | if test("^nimiflow-v[0-9]+$") then sub("^nimiflow-v"; "") | tonumber else 0 end) < 78))'
           set +e
           git ls-remote --exit-code --tags "https://github.com/$REPO.git" "refs/tags/$RELEASE_TAG"
           result=$?
