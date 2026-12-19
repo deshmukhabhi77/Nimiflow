@@ -1,0 +1,143 @@
+name: Nimiflow 1.0.2 - Authorized Exact Artifact OTA Promotion
+
+on:
+  push:
+    branches: [publish-1.0.2-verified]
+    paths: ['.github/workflows/nimiflow-publish-1.0.2.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: nimiflow-authorized-v78-promotion
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.ref == 'refs/heads/publish-1.0.2-verified' && github.event.before == 'c5c807b4ef37580ea6ff1da6e770f46b78d66296'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: deshmukhabhi77/Nimiflow
+      RELEASE_TAG: nimiflow-v78
+      BUILD_RUN: '50502971322'
+      BUILD_SHA: c5c807b4ef37580ea6ff1da6e770f46b78d66296
+      APK_ID: '17316041286'
+      AUDIT_ID: '17315926726'
+      APK_SHA: 89709f4105501d80b45e149475dc8165555c9726e924552477eaccb32eb412c3
+      APK_ZIP_SHA: 4feaa1376058909c8eeee2101ff55512422bda2d467c60bc90da3ebf4c8670e3
+      AUDIT_ZIP_SHA: a8085a1c617fdb993b3d94a12b88b729fbe5b3dda87cb0f968393a85c9a8b9c6
+    steps:
+      - name: Verify exact successful candidate and artifact identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/apk release/audit release/public
+          gh api "repos/$REPO/actions/runs/$BUILD_RUN" > release/run.json
+          jq -e --arg sha "$BUILD_SHA" '
+            .status == "completed" and .conclusion == "success" and
+            .head_sha == $sha and .head_branch == "release-1.0.2" and
+            .path == ".github/workflows/nimiflow-release-1.0.2.yml"
+          ' release/run.json
+          gh api --paginate "repos/$REPO/actions/runs/$BUILD_RUN/artifacts?per_page=100" |
+            jq -s '[.[].artifacts[]]' > release/artifacts.json
+          jq -e --argjson apk "$APK_ID" --argjson audit "$AUDIT_ID" \
+            --arg apksha "sha256:$APK_ZIP_SHA" --arg auditsha "sha256:$AUDIT_ZIP_SHA" '
+            ([.[] | select(.id == $apk and .name == "Nimiflow-1.0.2" and (.expired | not) and .digest == $apksha)] | length == 1)
+              and
+            ([.[] | select(.id == $audit and .name == "Nimiflow-1.0.2-source-and-audit" and (.expired | not) and .digest == $auditsha)] | length == 1)
+          ' release/artifacts.json
+          gh api "repos/$REPO/releases/latest" | jq -e '.tag_name == "nimiflow-v77"'
+          gh api --paginate "repos/$REPO/releases?per_page=100" |
+            jq -s -e 'flatten | all(.tag_name != "nimiflow-v78") and all((.tag_name | try capture("^nimiflow-v(?<code>[0-9]+)$").code | tonumber catch 0) < 78)'
+          set +e
+          git ls-remote --exit-code --tags "https://github.com/$REPO.git" "refs/tags/$RELEASE_TAG"
+          result=$?
+          set -e
+          test "$result" -eq 2
+
+      - name: Download and verify exact existing artifacts without rebuilding
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/artifacts/$APK_ID/zip" > release/apk.zip
+          gh api "repos/$REPO/actions/artifacts/$AUDIT_ID/zip" > release/audit.zip
+          printf '%s  %s\n%s  %s\n' "$APK_ZIP_SHA" release/apk.zip "$AUDIT_ZIP_SHA" release/audit.zip | sha256sum -c -
+          unzip -tq release/apk.zip
+          unzip -tq release/audit.zip
+          unzip -q release/apk.zip -d release/apk
+          unzip -q release/audit.zip -d release/audit
+          test "$(stat -c %s release/apk/Nimiflow-v78.apk)" = 76152341
+          printf '%s  %s\n' "$APK_SHA" release/apk/Nimiflow-v78.apk | sha256sum -c -
+          test "$(awk 'NR == 1 {print $1}' release/audit/apk-sha256.txt)" = "$APK_SHA"
+          grep -Fx "Source commit: $BUILD_SHA" release/audit/build-provenance.txt
+          grep -Fx "Version: 1.0.2" release/audit/build-provenance.txt
+          grep -Fx "Version code: 78" release/audit/build-provenance.txt
+          unzip -tq release/audit/Nimiflow-1.0.2-source.zip
+          unzip -z release/audit/Nimiflow-1.0.2-source.zip | grep -Fx "$BUILD_SHA"
+          test -s release/audit/runtime-dependencies.txt
+          test -s release/audit/source-license-files.txt
+          cp release/apk/Nimiflow-v78.apk release/public/
+          cp release/audit/Nimiflow-1.0.2-source.zip release/audit/runtime-dependencies.txt release/audit/source-license-files.txt release/audit/build-provenance.txt release/public/
+          printf '%s  Nimiflow-v78.apk\n' "$APK_SHA" > release/public/apk-sha256.txt
+          (cd release/public && sha256sum -c apk-sha256.txt)
+          python3 - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          expected = {}
+          for p in sorted(Path("release/public").iterdir()):
+              expected[p.name] = {"size": p.stat().st_size, "digest": "sha256:" + hashlib.file_digest(p.open("rb"), "sha256").hexdigest()}
+          assert len(expected) == 6
+          Path("release/expected-assets.json").write_text(json.dumps(expected))
+          PY
+          cat > release/notes.md <<'NOTES'
+          # Nimiflow 1.0.2
+
+          **Dhiyugata Systems (under Swaraj Enterprises)** · Maintained by Abhishek Deshmukh.
+
+          ### What's new
+          - AMOLED OTA update screen with installed and available versions.
+          - Download progress, transfer size and average download speed.
+          - Distinct verification and Android installer handoff indicators.
+          - Clearer status, retry and cancellation presentation.
+          - Existing official update channel, package ID, signature checks and notification settings retained.
+
+          Version **1.0.2** · Build **78** · Signed APK: **Nimiflow-v78.apk**.
+
+          All 14 required automated regression checks and permanent signing verification passed for this exact APK. Physical-device testing remains pending; the owner authorized publication and confirmed licensing clearance. Back up important data and install over a compatible Nimiflow installation without uninstalling.
+
+          Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain copyright. The exact tracked source archive, dependency inventory, source license inventory and build provenance accompany the APK. Use authorized content and trusted extensions only.
+          NOTES
+
+      - name: Create draft with verified APK and source, then validate public asset manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" release/public/* \
+            --repo "$REPO" --target "$BUILD_SHA" --title "Nimiflow 1.0.2" \
+            --notes-file release/notes.md --draft
+          gh api --paginate "repos/$REPO/releases?per_page=100" |
+            jq -s --arg tag "$RELEASE_TAG" 'flatten | map(select(.tag_name == $tag)) | if length == 1 then .[0] else error("unexpected release count") end' > release/draft.json
+          jq -e --arg sha "$BUILD_SHA" --slurpfile expected release/expected-assets.json '
+            .draft and (.prerelease | not) and .target_commitish == $sha and
+            ([.assets[].name] | sort) == ($expected[0] | keys | sort) and
+            all(.assets[]; .state == "uploaded" and .size == $expected[0][.name].size and .digest == $expected[0][.name].digest)
+          ' release/draft.json
+
+      - name: Publish verified stable OTA and verify public channel
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release edit "$RELEASE_TAG" --repo "$REPO" --draft=false --prerelease=false --latest
+          gh api "repos/$REPO/releases/latest" > release/live.json
+          jq -e --arg tag "$RELEASE_TAG" --arg sha "$BUILD_SHA" --arg digest "sha256:$APK_SHA" --slurpfile expected release/expected-assets.json '
+            .tag_name == $tag and (.draft | not) and (.prerelease | not) and
+            .target_commitish == $sha and .published_at != null and
+            ([.assets[].name] | sort) == ($expected[0] | keys | sort) and
+            all(.assets[]; .state == "uploaded" and .size == $expected[0][.name].size and .digest == $expected[0][.name].digest) and
+            any(.assets[]; .name == "Nimiflow-v78.apk" and .digest == $digest and .browser_download_url == "https://github.com/deshmukhabhi77/Nimiflow/releases/download/nimiflow-v78/Nimiflow-v78.apk")
+          ' release/live.json
+          gh api "repos/$REPO/git/ref/tags/$RELEASE_TAG" | jq -e --arg sha "$BUILD_SHA" '.object.type == "commit" and .object.sha == $sha'
+          echo "Published exact verified Nimiflow 1.0.2 (78) APK and corresponding source."
