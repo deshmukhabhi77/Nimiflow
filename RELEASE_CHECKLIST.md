@@ -37,3 +37,12 @@
 - [ ] Full third-party license/source and privacy/network review.
 
 The owner-authorized workflow gates publication on automated build and artifact checks; manual device and comprehensive legal/privacy checks are not marked complete.
+
+## 1.0.2 (build 78) candidate gates
+
+- [ ] Fourteen regression checks including progress, stage representation and build 78 selection.
+- [ ] Stable compile, package com.dhiyugata.nimiflow, exact version and pinned permanent certificate.
+- [ ] Complete review of exact source and dependency inventory before distribution.
+- [ ] Install the exact APK over 1.0.1; verify settings, library, playback and extensions survive.
+- [ ] Verify loading, latest version, available version, unknown length, download failure, cancellation, checksum/signature verification, Android install prompt and notification on physical devices.
+- [ ] Separately authorize publication of the exact verified APK and source. Do not replace published versions.

@@ -18,6 +18,7 @@ import com.lagradost.cloudstream3.receivers.PackageInstallerStatusReceiver
 import com.lagradost.cloudstream4.AppSettings
 import com.lagradost.cloudstream4.viewmodels.AppUpdater
 import com.lagradost.cloudstream4.viewmodels.DigestPair
+import com.lagradost.cloudstream4.viewmodels.UpdateStage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,12 +40,23 @@ object ApkUpdater : AppUpdater {
         url: String,
         digest: DigestPair?,
         downloadProgress: (Long, Long?) -> Unit
+    ) = updateWithStatus(settings, url, digest, {}, downloadProgress)
+
+    override suspend fun updateWithStatus(
+        settings: AppSettings,
+        url: String,
+        digest: DigestPair?,
+        onStage: (UpdateStage) -> Unit,
+        downloadProgress: (Long, Long?) -> Unit,
     ) {
         val activity = CommonActivity.activity ?: throw ErrorLoadingException("No activity found")
         clearOldFiles(activity)
 
         val file = withContext(Dispatchers.IO) {
-            NimiflowUpdateSecurity.downloadVerified(activity, url) { count, total ->
+            NimiflowUpdateSecurity.downloadVerified(
+                activity, url,
+                onVerifying = { onStage(UpdateStage.Verifying) }
+            ) { count, total ->
                 downloadProgress(count, total.takeIf { it >= 0L })
             }
         }
@@ -53,6 +65,7 @@ object ApkUpdater : AppUpdater {
             currentCoroutineContext().ensureActive()
             if (digest != null && !isFileDigest(file, digest)) throw DigestException("Update digest mismatch")
             currentCoroutineContext().ensureActive()
+            onStage(UpdateStage.OpeningInstaller)
             when (settings.updates.apkInstaller.get()) {
                 0 -> file.inputStream().use { stream ->
                     packageInstallerDownloader(activity, stream, file.length(), digest, { _, _ -> })

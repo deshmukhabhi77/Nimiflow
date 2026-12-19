@@ -2,6 +2,8 @@ package com.lagradost.cloudstream3.utils
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import com.lagradost.cloudstream4.viewmodels.GithubUpdateDialogState
+import com.lagradost.cloudstream4.viewmodels.UpdateStage
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -83,5 +85,29 @@ class NimiflowUpdateSecurityTest {
     @Test fun preservesPublishedApkSize() {
         val result = GithubReleases.selectRelease("[" + release(76) + "]", 75)
         assertEquals(100L, result.sizeBytes)
+    }
+
+    @Test fun displaysBoundedProgressAndUnknownLength() {
+        assertEquals(0.5f, GithubUpdateDialogState.DownloadProgress(50, 100).fraction!!, 0.001f)
+        assertEquals(1.0f, GithubUpdateDialogState.DownloadProgress(120, 100).fraction!!, 0.001f)
+        assertEquals(0.0f, GithubUpdateDialogState.DownloadProgress(-1, 100).fraction!!, 0.001f)
+        assertNull(GithubUpdateDialogState.DownloadProgress(50, null).fraction)
+        assertNull(GithubUpdateDialogState.DownloadProgress(50, 0).fraction)
+    }
+
+    @Test fun preservesTransferDetailsInVerificationStage() {
+        val transfer = GithubUpdateDialogState.DownloadProgress(100, 100, 50)
+        assertEquals(UpdateStage.Downloading, transfer.stage)
+        val verifying = transfer.copy(stage = UpdateStage.Verifying)
+        assertEquals(100L, verifying.progress)
+        assertEquals(50L, verifying.bytesPerSecond!!)
+        assertEquals(UpdateStage.Verifying, verifying.stage)
+        assertEquals(UpdateStage.OpeningInstaller, verifying.copy(stage = UpdateStage.OpeningInstaller).stage)
+    }
+
+    @Test fun selectsBuild78ForAnInstalled77() {
+        val file = GithubReleases.selectRelease("[${release(77)},${release(78)}]", 77)
+        assertEquals("nimiflow-v78", file.tagName)
+        assertEquals(78, NimiflowUpdateSecurity.releaseVersion(file.downloadUrl))
     }
 }

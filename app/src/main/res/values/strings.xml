@@ -833,7 +833,7 @@
     <string name="nimiflow_upstream_docs">CloudStream upstream documentation (compatibility reference)</string>
     <string name="nimiflow_about">About Nimiflow</string>
     <string name="nimiflow_attribution">Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain their copyright. Source code and license are available in the Nimiflow repository.</string>
-    <string name="nimiflow_latest_version">You are in latest version !</string>
+    <string name="nimiflow_latest_version">Software update</string>
     <string name="nimiflow_installed_version">Installed version: %1$s</string>
     <string name="nimiflow_update_check_failed">Could not check for Nimiflow updates. Please try again.</string>
     <string name="nimiflow_update_notifications">Manage update notifications</string>
@@ -849,4 +849,19 @@
     <string name="nimiflow_verifying_update">Verifying the downloaded update…</string>
     <string name="nimiflow_update_download_help">The update could not be downloaded or verified. Check your connection and available storage, then check for updates again. No unverified APK will be installed.</string>
     <string name="nimiflow_update_check_help">Check your internet connection and try again. A connection error does not mean you have the latest version.</string>
+    <string name="nimiflow_current_build">Installed</string>
+    <string name="nimiflow_new_build">Available</string>
+    <string name="nimiflow_official_update">Official stable update</string>
+    <string name="nimiflow_update_security_note">The app verifies the downloaded package and signing certificate before opening the Android installer.</string>
+    <string name="nimiflow_download_update">Download update</string>
+    <string name="nimiflow_checking_update">Checking for updates</string>
+    <string name="nimiflow_check_failed_title">Update check failed</string>
+    <string name="nimiflow_retry">Retry</string>
+    <string name="nimiflow_up_to_date">You are up to date</string>
+    <string name="nimiflow_average_speed">Average speed: %1$s/s</string>
+    <string name="nimiflow_download_complete">Download complete</string>
+    <string name="nimiflow_verifying_title">Verifying update</string>
+    <string name="nimiflow_verifying_details">Checking the package, version, signing certificate and checksum when provided.</string>
+    <string name="nimiflow_opening_installer">Opening Android installer</string>
+    <string name="nimiflow_installer_details">Verification passed. Follow any Android installation prompts to finish updating.</string>
 </resources>

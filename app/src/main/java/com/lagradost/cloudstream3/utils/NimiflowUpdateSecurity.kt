@@ -117,7 +117,9 @@ internal object NimiflowUpdateSecurity {
     }
 
     suspend fun downloadVerified(
-        context: Context, url: String, progress: (Long, Long) -> Unit = { _, _ -> }
+        context: Context, url: String,
+        onVerifying: () -> Unit = {},
+        progress: (Long, Long) -> Unit = { _, _ -> }
     ): File {
         check(!BuildConfig.DEBUG && context.packageName == RELEASE_PACKAGE)
         val code = releaseVersion(url) ?: error("Untrusted update asset")
@@ -153,6 +155,7 @@ internal object NimiflowUpdateSecurity {
                 }
             }
             currentCoroutineContext().ensureActive()
+            onVerifying()
             verifyArchive(context, file, code)
             currentCoroutineContext().ensureActive()
             return file

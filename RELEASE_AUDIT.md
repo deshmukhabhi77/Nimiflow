@@ -21,3 +21,7 @@ RC1 commit 5ac4d52ae6eb5825fbe744fbbb112bf911cdde71 passed eight updater and thr
 ### 1.0.1 production build retry
 
 Initial release run 48262465499 stopped before tests because Gradle could not resolve the pinned BuildKonfig 0.21.2 implementation in a cold cache. No explicit HTTP 429 was recorded. The retry preserves versions and selects a documented HTTPS Central endpoint for the BuildKonfig group only, checks its pinned POM, adds diagnostic resolution logs, and retries the known resolution error. All eleven tests, stable compilation, owner-pinned certificate and source/asset gates remain mandatory. The previous public release is untouched; the one-time publication condition is restricted to this authorized retry commit's parent. Full dependency license and physical device/network verification remain open.
+
+## 1.0.2 candidate audit
+
+Base: published 1.0.1 source commit 6ccb41ad1eedc3b3314fc04df624ff396204353d. The release identity and signing configuration are unchanged except advancing the stable version to 1.0.2 (78). Download verification receives a presentation callback immediately before archive checks; the Android installer handoff stage is reported after successful archive and any provided checksum verification. No plugin, playback, dependency or data schema change is intended. Build and source evidence must pass the candidate workflow; physical-device OTA and complete legal/privacy clearance are pending.

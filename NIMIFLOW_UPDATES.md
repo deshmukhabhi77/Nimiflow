@@ -23,3 +23,7 @@ Version 1.0.1-rc.1, code 76, is available only as a signed Actions artifact for 
 ## Stable 1.0.1 (code 77)
 
 The owner authorized publication after the RC build succeeded. The one-time release workflow must pass regression, compilation, signing and asset verification before publishing `nimiflow-v77` / `Nimiflow-v77.apk`. It cannot publish from other branches or later ordinary pushes. The previous release is not replaced. Physical-device validation, complete dependency-license review and broader network-security review remain outstanding.
+
+## 1.0.2 OTA redesign (build 78)
+
+Candidate branch: release-1.0.2, based on the exact published 1.0.1 source. The Compose OTA screen uses a scoped AMOLED theme, version comparison, size, progress and average transfer rate, explicit verification and installer handoff. The existing updater security validation and WorkManager notification behavior are preserved. The build-only workflow must execute fourteen minimum regression checks, assemble and sign with the permanently configured certificate, verify package ID/version and retain exact source and checksums. It cannot publish a release. Test the exact candidate over 1.0.1 before promoting it as `nimiflow-v78` / `Nimiflow-v78.apk`; confirm data preservation and the next update cycle. Until separately promoted, 1.0.1 remains the public stable OTA.

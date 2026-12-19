@@ -13,16 +13,29 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 
 @Immutable
 data class GithubState(
     val dialog: GithubDialog? = null,
 )
 
+enum class UpdateStage { Downloading, Verifying, OpeningInstaller }
+
 @Immutable
 sealed class GithubUpdateDialogState {
     data class Error(val error: Throwable, val duringDownload: Boolean = false) : GithubUpdateDialogState()
-    data class DownloadProgress(val progress: Long, val total: Long?) : GithubUpdateDialogState()
+    data class DownloadProgress(
+        val progress: Long,
+        val total: Long?,
+        val bytesPerSecond: Long? = null,
+        val stage: UpdateStage = UpdateStage.Downloading,
+    ) : GithubUpdateDialogState() {
+        val fraction: Float?
+            get() = total?.takeIf { it > 0 }?.let {
+                (progress.toDouble() / it.toDouble()).coerceIn(0.0, 1.0).toFloat()
+            }
+    }
     object Loading : GithubUpdateDialogState()
     object NoUpdateFound : GithubUpdateDialogState()
     data class UpdateFound(
@@ -76,6 +89,15 @@ interface AppUpdater {
         digest: DigestPair?,
         downloadProgress: (Long, Long?) -> Unit,
     )
+
+    /** Platform implementations may report verification and installer handoff separately. */
+    suspend fun updateWithStatus(
+        settings: AppSettings,
+        url: String,
+        digest: DigestPair?,
+        onStage: (UpdateStage) -> Unit,
+        downloadProgress: (Long, Long?) -> Unit,
+    ) = update(settings, url, digest, downloadProgress)
 }
 
 /** An empty official release channel is not a network or installation error. */
@@ -192,6 +214,7 @@ class GithubViewModel(
             }
 
             GithubAction.AutoSearchForUpdate -> {
+                if (state.value.dialog != null) return
                 if (!isDebug && settings.updates.showAppUpdates.get()) {
                     viewModelScope.launch {
                         searchForUpdate(prerelease = isPrerelease, fromUser = false)
@@ -243,19 +266,30 @@ class GithubViewModel(
     private suspend fun installUpdate(file: GithubFile) = dispatchUpdate(duringDownload = true) {
         val digest = DigestPair.parse(file.digest)
         require(file.digest == null || digest != null) { "Invalid update checksum metadata" }
-        updater.update(
+        val start = TimeSource.Monotonic.markNow()
+        updater.updateWithStatus(
             settings = settings,
             url = file.downloadUrl,
             digest = digest,
-        ) { progress, total ->
-            updateState {
-                copy(
-                    dialog = dialog?.copy(
-                        state = GithubUpdateDialogState.DownloadProgress(
-                            progress = progress,
-                            total = total
-                        )
+            onStage = { stage ->
+                updateState {
+                    val current = dialog?.state as? GithubUpdateDialogState.DownloadProgress
+                    if (current == null) this else copy(
+                        dialog = dialog?.copy(state = current.copy(stage = stage))
                     )
+                }
+            },
+        ) { progress, total ->
+            val elapsedMs = start.elapsedNow().inWholeMilliseconds
+            val average = if (elapsedMs >= 1000L) progress * 1000L / elapsedMs else null
+            updateState {
+                val current = dialog?.state as? GithubUpdateDialogState.DownloadProgress
+                if (current == null) this else copy(
+                    dialog = dialog?.copy(state = current.copy(
+                        progress = progress,
+                        total = total ?: file.sizeBytes,
+                        bytesPerSecond = average,
+                    ))
                 )
             }
         }

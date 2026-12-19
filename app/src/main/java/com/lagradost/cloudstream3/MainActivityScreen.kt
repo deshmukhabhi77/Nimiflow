@@ -5,11 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -17,17 +17,18 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lagradost.cloudstream3.plugins.PluginManager
@@ -53,7 +54,7 @@ import com.lagradost.cloudstream4.viewmodels.GithubAction.Update
 import com.lagradost.cloudstream4.viewmodels.GithubState
 import com.lagradost.cloudstream4.viewmodels.GithubUpdateDialogState
 import com.lagradost.cloudstream4.viewmodels.GithubViewModel
-import com.mihon.material.padding
+import com.lagradost.cloudstream4.viewmodels.UpdateStage
 
 object MainActivityScreen : Screen {
     private var hasSearchedForUpdate: Boolean = false
@@ -111,6 +112,39 @@ object MainActivityScreen : Screen {
 
     @Composable
     fun GithubState(updaterState: GithubState, onAction: (GithubAction) -> Unit) {
+        val colors = darkColorScheme(
+            primary = Color(0xFF7DE6D2),
+            onPrimary = Color(0xFF00201A),
+            background = Color.Black,
+            onBackground = Color(0xFFF5F7F6),
+            surface = Color.Black,
+            onSurface = Color(0xFFF5F7F6),
+            surfaceVariant = Color(0xFF172120),
+            onSurfaceVariant = Color(0xFFB0C1BD),
+            outline = Color(0xFF42534F),
+        )
+        MaterialTheme(colorScheme = colors) {
+            UpdateScreen(updaterState, onAction)
+        }
+    }
+
+    @Composable
+    private fun UpdateVersionCard(heading: String, version: String, isNew: Boolean, modifier: Modifier = Modifier) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(heading, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(version, style = MaterialTheme.typography.titleMedium,
+                    color = if (isNew) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            }
+        }
+    }
+
+    @Composable
+    private fun UpdateScreen(updaterState: GithubState, onAction: (GithubAction) -> Unit) {
         val dialog = updaterState.dialog ?: return
 
         val title: String
@@ -125,12 +159,12 @@ object MainActivityScreen : Screen {
                 if (!dialog.isFromUser) return
 
                 cancelable = true
-                title = stringResource(if (state.duringDownload) R.string.download_failed else R.string.nimiflow_update_check_failed)
+                title = stringResource(if (state.duringDownload) R.string.download_failed else R.string.nimiflow_check_failed_title)
                 body = {
                     Text(stringResource(if (state.duringDownload) R.string.nimiflow_update_download_help else R.string.nimiflow_update_check_help))
                 }
                 confirmButton = {
-                    WhiteButton(text = stringResource(R.string.check_for_update), onClick = {
+                    WhiteButton(text = stringResource(R.string.nimiflow_retry), onClick = {
                         onAction(SearchForUpdate)
                     })
                 }
@@ -146,7 +180,7 @@ object MainActivityScreen : Screen {
                 if (!dialog.isFromUser) return
 
                 cancelable = true
-                title = stringResource(R.string.loading)
+                title = stringResource(R.string.nimiflow_checking_update)
                 body = {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
@@ -169,7 +203,13 @@ object MainActivityScreen : Screen {
                 cancelable = true
                 title = stringResource(R.string.nimiflow_latest_version)
                 body = {
-                    Text(stringResource(R.string.nimiflow_installed_version, BuildConfig.VERSION_NAME))
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.nimiflow_up_to_date), color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.nimiflow_installed_version, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
+                        }
+                    }
                 }
                 confirmButton = {
                     WhiteButton(text = stringResource(R.string.ok), onClick = {
@@ -192,21 +232,32 @@ object MainActivityScreen : Screen {
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = state.newSha ?: state.file.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            text = stringResource(R.string.nimiflow_official_update),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                        Text(
-                            text = stringResource(R.string.nimiflow_installed_version, state.oldSha ?: BuildConfig.VERSION_NAME),
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            UpdateVersionCard(
+                                stringResource(R.string.nimiflow_current_build),
+                                state.oldSha ?: "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                false, Modifier.weight(1f)
+                            )
+                            UpdateVersionCard(
+                                stringResource(R.string.nimiflow_new_build),
+                                state.newSha ?: state.file.displayName.removePrefix("Nimiflow "),
+                                true, Modifier.weight(1f)
+                            )
+                        }
                         state.file.sizeBytes?.takeIf { it > 0 }?.let { size ->
                             Text(
                                 text = stringResource(R.string.nimiflow_update_size, formatFileSize(context, size)),
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodyMedium
                             )
                         }
-                        HorizontalDivider()
+                        Text(stringResource(R.string.nimiflow_update_security_note),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         Text(stringResource(R.string.nimiflow_whats_new), style = MaterialTheme.typography.titleSmall)
                         Text(
                             text = if (state.file.changeLog.isBlank()) {
@@ -228,7 +279,7 @@ object MainActivityScreen : Screen {
                     }
                 }
                 confirmButton = {
-                    WhiteButton(text = stringResource(R.string.update), onClick = {
+                    WhiteButton(text = stringResource(R.string.nimiflow_download_update), onClick = {
                         onAction(Update(state.file))
                     })
                 }
@@ -241,70 +292,76 @@ object MainActivityScreen : Screen {
 
             is GithubUpdateDialogState.DownloadProgress -> {
                 cancelable = false
-                title = stringResource(R.string.update_notification_downloading)
+                title = stringResource(when (state.stage) {
+                    UpdateStage.Downloading -> R.string.update_notification_downloading
+                    UpdateStage.Verifying -> R.string.nimiflow_verifying_title
+                    UpdateStage.OpeningInstaller -> R.string.nimiflow_opening_installer
+                })
                 body = {
-                    val total = state.total?.takeIf { it > 0L }
-                    if (total != null) {
-                        val progress =
-                            (state.progress.toFloat() / total.toFloat()).coerceIn(0.0f, 1.0f)
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                color = MaterialTheme.colorScheme.onBackground,
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center,
-                                // Show transfer completion separately from installer verification
-                                text = "${(progress * 100.0f).toInt()}% (${
-                                    formatFileSize(
-                                        LocalContext.current,
-                                        state.progress
-                                    )
-                                } / ${
-                                    formatFileSize(
-                                        LocalContext.current,
-                                        total
-                                    )
-                                })"
-                            )
-                            Spacer(modifier = Modifier.height(MaterialTheme.padding.medium))
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                progress = { progress }
-                            )
-                            if (state.progress >= total) {
+                    val context = LocalContext.current
+                    val fraction = state.fraction
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 Text(
-                                    stringResource(R.string.nimiflow_verifying_update),
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    style = MaterialTheme.typography.bodySmall
+                                    text = if (state.stage == UpdateStage.Downloading && fraction != null) {
+                                        "${(fraction * 100f).toInt()}%"
+                                    } else if (state.stage == UpdateStage.Downloading) {
+                                        formatFileSize(context, state.progress)
+                                    } else stringResource(R.string.nimiflow_download_complete),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
+                                if (state.stage == UpdateStage.Downloading && fraction != null) {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.outline,
+                                        progress = { fraction },
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.outline,
+                                    )
+                                }
+                                if (state.stage == UpdateStage.Downloading) {
+                                    Text(
+                                        text = state.total?.takeIf { it > 0L }?.let {
+                                            "${formatFileSize(context, state.progress)} / ${formatFileSize(context, it)}"
+                                        } ?: formatFileSize(context, state.progress),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    state.bytesPerSecond?.takeIf { it > 0 }?.let {
+                                        Text(stringResource(R.string.nimiflow_average_speed, formatFileSize(context, it)),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
-                    } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                color = MaterialTheme.colorScheme.onBackground,
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center,
-                                text = formatFileSize(
-                                    LocalContext.current,
-                                    state.progress
-                                )
-                            )
-                            Spacer(modifier = Modifier.height(MaterialTheme.padding.medium))
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = stringResource(when (state.stage) {
+                                UpdateStage.Downloading -> R.string.nimiflow_update_security_note
+                                UpdateStage.Verifying -> R.string.nimiflow_verifying_details
+                                UpdateStage.OpeningInstaller -> R.string.nimiflow_installer_details
+                            }),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 confirmButton = {}
                 dismissButton = {
-                    BlackButton(text = stringResource(R.string.cancel), onClick = {
-                        onAction(Dismiss)
-                    })
+                    if (state.stage != UpdateStage.OpeningInstaller) {
+                        BlackButton(text = stringResource(R.string.cancel), onClick = {
+                            onAction(Dismiss)
+                        })
+                    }
                 }
             }
         }
@@ -312,6 +369,8 @@ object MainActivityScreen : Screen {
         AlertDialog(
             properties = DialogProperties(usePlatformDefaultWidth = true, dismissOnBackPress = cancelable, dismissOnClickOutside = cancelable),
             containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = {
                 if (cancelable) {
                     onAction(Dismiss)
