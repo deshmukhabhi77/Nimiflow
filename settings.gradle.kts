@@ -2,21 +2,19 @@
 pluginManagement {
     repositories {
         google()
-        // Use Google's documented Maven Central mirror only for the pinned BuildKonfig
-        // group. Other dependencies keep their original repository configuration.
-        // This is optional for local builds; the release CI preflight selects the endpoint.
-        if (System.getenv("NIMIFLOW_BUILDKONFIG_MIRROR") == "google") {
-            maven("https://maven-central.storage-download.googleapis.com/maven2/") {
-                name = "GoogleCentralBuildKonfig"
-                content { includeGroup("com.codingfeline.buildkonfig") }
+        // Select one trusted Maven Central endpoint per attempt, including plugin markers
+        // and transitive Central dependencies. An HTTP 429 can abort Gradle before a later
+        // repository is tried, so the CI wrapper rotates endpoints between bounded retries.
+        // Local builds retain conventional Maven Central unless explicitly configured.
+        when (System.getenv("NIMIFLOW_CENTRAL_MIRROR")) {
+            "google" -> maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+                name = "GoogleMavenCentralMirror"
             }
-        } else if (System.getenv("NIMIFLOW_BUILDKONFIG_MIRROR") == "repo1") {
-            maven("https://repo1.maven.org/maven2/") {
-                name = "CanonicalCentralBuildKonfig"
-                content { includeGroup("com.codingfeline.buildkonfig") }
+            "repo1" -> maven("https://repo1.maven.org/maven2/") {
+                name = "SonatypeMavenCentralRepo1"
             }
+            else -> mavenCentral()
         }
-        mavenCentral()
         gradlePluginPortal()
     }
     // Resolve Android Gradle plugins from their implementation module in Google Maven,
@@ -43,21 +41,19 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // Use Google's documented Maven Central mirror only for the pinned BuildKonfig
-        // group. Other dependencies keep their original repository configuration.
-        // This is optional for local builds; the release CI preflight selects the endpoint.
-        if (System.getenv("NIMIFLOW_BUILDKONFIG_MIRROR") == "google") {
-            maven("https://maven-central.storage-download.googleapis.com/maven2/") {
-                name = "GoogleCentralBuildKonfig"
-                content { includeGroup("com.codingfeline.buildkonfig") }
+        // Select one trusted Maven Central endpoint per attempt, including plugin markers
+        // and transitive Central dependencies. An HTTP 429 can abort Gradle before a later
+        // repository is tried, so the CI wrapper rotates endpoints between bounded retries.
+        // Local builds retain conventional Maven Central unless explicitly configured.
+        when (System.getenv("NIMIFLOW_CENTRAL_MIRROR")) {
+            "google" -> maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+                name = "GoogleMavenCentralMirror"
             }
-        } else if (System.getenv("NIMIFLOW_BUILDKONFIG_MIRROR") == "repo1") {
-            maven("https://repo1.maven.org/maven2/") {
-                name = "CanonicalCentralBuildKonfig"
-                content { includeGroup("com.codingfeline.buildkonfig") }
+            "repo1" -> maven("https://repo1.maven.org/maven2/") {
+                name = "SonatypeMavenCentralRepo1"
             }
+            else -> mavenCentral()
         }
-        mavenCentral()
         mavenLocal()
         maven("https://jitpack.io")
     }

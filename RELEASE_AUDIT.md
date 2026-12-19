@@ -25,3 +25,7 @@ Initial release run 48262465499 stopped before tests because Gradle could not re
 ## 1.0.2 candidate audit
 
 Base: published 1.0.1 source commit 6ccb41ad1eedc3b3314fc04df624ff396204353d. The release identity and signing configuration are unchanged except advancing the stable version to 1.0.2 (78). Download verification receives a presentation callback immediately before archive checks; the Android installer handoff stage is reported after successful archive and any provided checksum verification. No plugin, playback, dependency or data schema change is intended. Build and source evidence must pass the candidate workflow; physical-device OTA and complete legal/privacy clearance are pending.
+
+### Experiment 1.0.2.1 — Maven Central HTTP 429 recovery
+
+Candidate run 50494494508 failed during Gradle configuration after repeated HTTP 429 responses from Maven Central for the pinned Dokka 2.2.0 plugin marker. Compilation, fourteen regression checks and signing were not executed. This retry selects a trusted HTTPS Maven Central endpoint for both plugin and project dependency resolution and rotates endpoints between bounded retries; preflight probes the pinned BuildKonfig and Dokka POMs. Google Maven, the Gradle Plugin Portal, existing dependency versions and all other previously configured repositories remain unchanged. The build-only workflow keeps version 1.0.2 (78), OTA UI and existing signing checks intact; it cannot publish. Actual remote dependency resolution, CI tests, signing, physical-device validation and distribution review are not yet verified.

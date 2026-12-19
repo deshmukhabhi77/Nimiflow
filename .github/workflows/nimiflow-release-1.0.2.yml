@@ -4,6 +4,7 @@ on:
   push:
     branches: [release-1.0.2]
     paths:
+      - 'settings.gradle.kts'
       - 'app/**'
       - 'shared/**'
       - '.github/scripts/**'
@@ -78,28 +79,41 @@ jobs:
         with:
           cache-read-only: false
 
-      - name: Check pinned BuildKonfig availability from documented repositories
+      - name: Select trusted Maven Central endpoint for pinned build plugins
         shell: bash
         run: |
           set -euo pipefail
-          artifact=com/codingfeline/buildkonfig/buildkonfig-gradle-plugin/0.21.2/buildkonfig-gradle-plugin-0.21.2.pom
+          artifacts=(
+            com/codingfeline/buildkonfig/buildkonfig-gradle-plugin/0.21.2/buildkonfig-gradle-plugin-0.21.2.pom
+            org/jetbrains/dokka/org.jetbrains.dokka.gradle.plugin/2.2.0/org.jetbrains.dokka.gradle.plugin-2.2.0.pom
+          )
+          ids=(buildkonfig-gradle-plugin org.jetbrains.dokka.gradle.plugin)
+          versions=(0.21.2 2.2.0)
           for mirror in google repo1 canonical; do
             case "$mirror" in
               google) url=https://maven-central.storage-download.googleapis.com/maven2 ;;
               repo1) url=https://repo1.maven.org/maven2 ;;
               canonical) url=https://repo.maven.apache.org/maven2 ;;
             esac
-            if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 45 --retry 1 --retry-delay 10 "$url/$artifact" -o "$RUNNER_TEMP/buildkonfig-pom.xml"; then
-              if grep -Fq '<artifactId>buildkonfig-gradle-plugin</artifactId>' "$RUNNER_TEMP/buildkonfig-pom.xml" &&
-                 grep -Fq '<version>0.21.2</version>' "$RUNNER_TEMP/buildkonfig-pom.xml"; then
-                echo "BuildKonfig 0.21.2 POM confirmed via $mirror"
-                echo "NIMIFLOW_BUILDKONFIG_MIRROR=$mirror" >> "$GITHUB_ENV"
-                exit 0
+            valid=true
+            for i in "${!artifacts[@]}"; do
+              pom="$RUNNER_TEMP/nimiflow-plugin-$i.xml"
+              if ! curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 45 "$url/${artifacts[$i]}" -o "$pom" ||
+                 ! grep -Fq "<artifactId>${ids[$i]}</artifactId>" "$pom" ||
+                 ! grep -Fq "<version>${versions[$i]}</version>" "$pom"; then
+                echo "::warning::Pinned plugin preflight failed for ${ids[$i]} on $mirror."
+                valid=false
+                break
               fi
+            done
+            if [[ "$valid" == true ]]; then
+              echo "Both pinned plugin POMs confirmed via $mirror"
+              echo "NIMIFLOW_CENTRAL_MIRROR=$mirror" >> "$GITHUB_ENV"
+              exit 0
             fi
           done
-          echo "::warning::No endpoint passed preflight. Gradle will attempt the original repositories with bounded retry."
-          echo "NIMIFLOW_BUILDKONFIG_MIRROR=canonical" >> "$GITHUB_ENV"
+          echo "::warning::No endpoint passed both probes; bounded Gradle retries will verify resolution."
+          echo "NIMIFLOW_CENTRAL_MIRROR=canonical" >> "$GITHUB_ENV"
 
       - name: Resolve Gradle plugins with cache and bounded retry
         shell: bash
