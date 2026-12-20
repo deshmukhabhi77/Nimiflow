@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/background_card"
+    android:layout_width="244dp"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="10dp"
+    android:layout_marginBottom="6dp"
+    android:foreground="?android:attr/selectableItemBackground"
+    app:cardBackgroundColor="?attr/primaryGrayBackground"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="0dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="100dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="90dp"
+            android:layout_height="100dp">
+
+            <ImageView
+                android:id="@+id/imageView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/search_poster_img_des"
+                android:scaleType="centerCrop"
+                tools:src="@drawable/example_poster" />
+
+            <ImageView
+                android:id="@+id/search_item_download_play"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:padding="5dp"
+                android:src="@drawable/ic_baseline_play_arrow_24"
+                android:background="@drawable/nimiflow_cinema_resume_play"
+                android:contentDescription="@null"
+                app:tint="@color/white" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:padding="10dp">
+
+            <TextView
+                android:id="@+id/imageText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:textColor="?attr/textColor"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                tools:text="Ember Trail" />
+
+            <TextView
+                android:id="@+id/episode_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="?attr/textColor"
+                android:alpha="0.72"
+                android:textSize="11sp"
+                android:visibility="gone"
+                tools:visibility="visible"
+                tools:text="S1 E7" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/watchProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="9dp"
+                android:indeterminate="false"
+                android:visibility="gone"
+                app:indicatorColor="@color/nimiflow_cinema_blue"
+                app:trackColor="@color/nimiflow_cinema_edge"
+                app:trackCornerRadius="2dp"
+                app:trackThickness="4dp"
+                tools:visibility="visible"
+                tools:progress="60" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.cardview.widget.CardView>

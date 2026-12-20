@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nimiflow_cinema_blue">#9AB9FF</color>
+    <color name="nimiflow_cinema_on_blue">#10203D</color>
+    <color name="nimiflow_cinema_edge">#606E86</color>
+    <color name="nimiflow_cinema_dot">#838A98</color>
+    <string name="nimiflow_cinema_position">Featured item %1$d of %2$d</string>
+</resources>

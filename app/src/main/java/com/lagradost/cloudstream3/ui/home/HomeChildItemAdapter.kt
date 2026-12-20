@@ -13,6 +13,7 @@ import com.lagradost.cloudstream3.databinding.HomeRemoveGridBinding
 import com.lagradost.cloudstream3.databinding.HomeRemoveGridExpandedBinding
 import com.lagradost.cloudstream3.databinding.HomeResultGridBinding
 import com.lagradost.cloudstream3.databinding.HomeResultGridExpandedBinding
+import com.lagradost.cloudstream3.databinding.NimiflowCinemaResumeCardBinding
 import com.lagradost.cloudstream3.ui.BaseAdapter
 import com.lagradost.cloudstream3.ui.BaseDiffCallback
 import com.lagradost.cloudstream3.ui.ViewHolderState
@@ -54,6 +55,14 @@ class ResumeItemAdapter(
     nextFocusDown = nextFocusDown,
     clickCallback = clickCallback
 ) {
+    override fun onCreateContent(parent: ViewGroup): ViewHolderState<Boolean> {
+        if (isLayout(TV or EMULATOR)) return super.onCreateContent(parent)
+        val binding = NimiflowCinemaResumeCardBinding.inflate(
+            LayoutInflater.from(parent.context), parent, false
+        )
+        return HomeScrollViewHolderState(binding)
+    }
+
     // As there is no popup on TV we instead use the footer to clear
     override val footers = if (isLayout(TV or EMULATOR)) 1 else 0
 

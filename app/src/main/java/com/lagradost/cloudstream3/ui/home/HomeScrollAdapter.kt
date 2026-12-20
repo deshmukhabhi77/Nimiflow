@@ -3,18 +3,16 @@ package com.lagradost.cloudstream3.ui.home
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.isGone
 import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.databinding.HomeScrollViewBinding
 import com.lagradost.cloudstream3.databinding.HomeScrollViewTvBinding
 import com.lagradost.cloudstream3.ui.BaseDiffCallback
 import com.lagradost.cloudstream3.ui.NoStateAdapter
 import com.lagradost.cloudstream3.ui.ViewHolderState
-import com.lagradost.cloudstream3.ui.result.ResultFragment.bindLogo
 import com.lagradost.cloudstream3.ui.settings.Globals.EMULATOR
 import com.lagradost.cloudstream3.ui.settings.Globals.TV
 import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
-import com.lagradost.cloudstream3.utils.AppContextUtils.html
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 
 class HomeScrollAdapter(
@@ -58,20 +56,19 @@ class HomeScrollAdapter(
 
         when (binding) {
             is HomeScrollViewBinding -> {
-                binding.homeScrollPreview.loadImage(posterUrl, item.posterHeaders)
-                binding.homeScrollPreviewTags.apply {
-                    text = item.tags?.joinToString(" • ") ?: ""
-                    isGone = item.tags.isNullOrEmpty()
-                    maxLines = 2
+                // Portrait-first artwork fits the Orb Cinema card; preserve provider headers.
+                val artwork = item.posterUrl?.takeIf { it.isNotBlank() } ?: posterUrl
+                binding.homeScrollPreview.contentDescription = item.name
+                if (artwork.isNullOrBlank()) {
+                    binding.homeScrollPreview.loadImage(R.drawable.default_cover)
+                } else {
+                    binding.homeScrollPreview.loadImage(artwork, item.posterHeaders) {
+                        error { com.lagradost.cloudstream3.utils.getImageFromDrawable(binding.root.context, R.drawable.default_cover) }
+                    }
                 }
-                binding.homeScrollPreviewTitle.text = item.name.html()
-
-                bindLogo(
-                    url = item.logoUrl,
-                    headers = item.posterHeaders,
-                    titleView = binding.homeScrollPreviewTitle,
-                    logoView = binding.homePreviewLogo
-                )
+                binding.cinemaPosterCard.setOnClickListener { view ->
+                    callback.invoke(view, position, item)
+                }
             }
 
             is HomeScrollViewTvBinding -> {

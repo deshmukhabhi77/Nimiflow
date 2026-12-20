@@ -1,17 +1,16 @@
-# Nimiflow 1.0.4 — Floating Orb Navigation
+# Nimiflow 1.0.5 — Orb Cinema
 
 **Dhiyugata Systems (under Swaraj Enterprises)** · Maintained by Abhishek Deshmukh.
 
 ### What's new
-- Floating rounded navigation dock with a distinctive blue active orb and native Material selection animation.
-- Five familiar destinations: Home, Search, Library, Downloads and Settings.
-- Selected destination label, responsive width and light/dark palette adaptation.
-- Subtle feedback on accepted phone navigation; existing library icon and navigation callbacks retained.
-- Dock reserves system-bar and content space; the TV/landscape rail remains unchanged.
-- Existing modern settings dashboard and OTA update screen retained.
+- Orb Cinema home page: swipeable portrait coverflow, centered blue-highlighted poster, angled neighboring posters and soft blue halo.
+- Dedicated title, genre and circular play action, previous/next controls and bounded page indicators.
+- Compact horizontal Continue Watching cards with actual episode and playback progress, respecting poster display preferences.
+- Improved content-row spacing, persistent search and account controls, and reserved status-bar/provider-selector clearance.
+- Existing Floating Orb Navigation, provider selection, bookmarks, TV/landscape layouts, settings and OTA engine retained.
 
-Version **1.0.4** · Build **80** · Candidate APK: **Nimiflow-v80.apk**.
+Version **1.0.5** · Build **81** · Candidate APK: **Nimiflow-v81.apk**.
 
-Install over the existing compatible Nimiflow release without uninstalling. Back up important data first. No data schema or dependency changes are intended. Candidate publication requires successful compilation, regression and permanent signing checks, physical-device acceptance and applicable distribution clearance.
+No data schema, dependency, package or signing identity changes are intended. Back up important data and install over an existing compatible Nimiflow release. Candidate publication requires successful release gating, owner-device acceptance and applicable distribution clearance.
 
 Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain copyright. Use authorized content and trusted extensions only.

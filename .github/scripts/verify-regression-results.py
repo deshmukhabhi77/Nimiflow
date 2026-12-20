@@ -8,6 +8,7 @@ expected = {
     "com.lagradost.cloudstream3.ui.APIRepositoryObserverTest": 3,
     "com.lagradost.cloudstream3.ui.settings.SettingsDashboardLayoutTest": 3,
     "com.lagradost.cloudstream3.ui.NimiflowOrbNavigationTest": 3,
+    "com.lagradost.cloudstream3.ui.home.OrbCinemaGeometryTest": 4,
 }
 observed = {name: set() for name in expected}
 bad = []

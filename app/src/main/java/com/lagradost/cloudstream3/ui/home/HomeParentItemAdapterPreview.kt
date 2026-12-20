@@ -7,6 +7,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.graphics.drawable.GradientDrawable
+import kotlin.math.roundToInt
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SearchView
 import androidx.core.content.ContextCompat
@@ -411,8 +414,12 @@ class HomeParentItemAdapterPreview(
                 }
             }
             (binding as? FragmentHomeHeadBinding)?.apply {
-                //homePreviewImage.setImage(item.posterUrl, item.posterHeaders)
-
+                homeCinemaTitle.text = item.name.html()
+                homeCinemaTags.text = item.tags?.take(4)?.joinToString(" • ") ?: ""
+                homeCinemaTags.isGone = item.tags.isNullOrEmpty()
+                homePreviewPlay.isEnabled = true
+                homePreviewInfo.isEnabled = true
+                homePreviewBookmark.isEnabled = true
                 homePreviewPlay.setOnClickListener { view ->
                     viewModel.click(
                         LoadClickCallback(
@@ -488,10 +495,92 @@ class HomeParentItemAdapterPreview(
                             viewModel.loadMoreHomeScrollResponses()
                         }
                     }
+                    updateCinemaControls(position, previewAdapter.itemCount)
                     val item = previewAdapter.getItemOrNull(position) ?: return
                     onSelect(item, position)
                 }
             }
+
+        private fun updateCinemaControls(position: Int, count: Int) {
+            val phone = binding as? FragmentHomeHeadBinding ?: return
+            val current = OrbCinemaGeometry.safePage(position, count)
+            phone.homeCinemaPrevious.isEnabled = count > 0 && current > 0
+            phone.homeCinemaNext.isEnabled = count > 0 && current < count - 1
+            phone.homeCinemaPrevious.alpha = if (phone.homeCinemaPrevious.isEnabled) 1f else 0.35f
+            phone.homeCinemaNext.alpha = if (phone.homeCinemaNext.isEnabled) 1f else 0.35f
+            phone.homeCinemaDots.removeAllViews()
+            phone.homeCinemaDots.isVisible = count > 1
+            phone.homeCinemaDots.contentDescription = if (count > 0) {
+                phone.root.context.getString(R.string.nimiflow_cinema_position, current + 1, count)
+            } else null
+            val density = phone.root.resources.displayMetrics.density
+            for (index in OrbCinemaGeometry.visibleDots(count, current)) {
+                val selected = index == current
+                val dot = View(phone.root.context).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 8f * density
+                        setColor(ContextCompat.getColor(context,
+                            if (selected) R.color.nimiflow_cinema_blue else R.color.nimiflow_cinema_dot))
+                    }
+                }
+                val width = ((if (selected) 15f else 6f) * density).roundToInt()
+                val height = (6f * density).roundToInt()
+                phone.homeCinemaDots.addView(dot, LinearLayout.LayoutParams(width, height).apply {
+                    val margin = (3f * density).roundToInt()
+                    marginStart = margin
+                    marginEnd = margin
+                })
+            }
+        }
+
+        private fun configureOrbCinema(phone: FragmentHomeHeadBinding) {
+            val pager = phone.homePreviewViewpager
+            pager.offscreenPageLimit = 1
+            pager.clipChildren = false
+            pager.clipToPadding = false
+            val recycler = pager.getChildAt(0) as? RecyclerView
+            recycler?.clipToPadding = false
+            recycler?.clipChildren = false
+            val stage = phone.homeCinemaStage
+            stage.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                val width = right - left
+                if (width <= 0 || width == oldRight - oldLeft) return@addOnLayoutChangeListener
+                val density = stage.resources.displayMetrics.density
+                val metrics = OrbCinemaGeometry.metrics(width / density)
+                val inset = (metrics.sideInsetDp * density).roundToInt()
+                recycler?.setPadding(inset, 0, inset, 0)
+                val height = (metrics.heightDp * density).roundToInt()
+                if (stage.layoutParams.height != height) {
+                    stage.layoutParams = stage.layoutParams.apply { this.height = height }
+                }
+                pager.requestTransform()
+            }
+            pager.setPageTransformer(OrbCinemaPageTransformer())
+            phone.homeCinemaPrevious.setOnClickListener {
+                if (pager.currentItem > 0) pager.setCurrentItem(pager.currentItem - 1, true)
+            }
+            phone.homeCinemaNext.setOnClickListener {
+                if (pager.currentItem < previewAdapter.itemCount - 1) {
+                    pager.setCurrentItem(pager.currentItem + 1, true)
+                }
+            }
+            updateCinemaControls(0, 0)
+
+            fun resizeSearch(expanded: Boolean) {
+                phone.homeCinemaWordmark.isGone = expanded
+                val params = phone.homeSearch.layoutParams as LinearLayout.LayoutParams
+                params.width = if (expanded) 0 else ViewGroup.LayoutParams.WRAP_CONTENT
+                params.weight = if (expanded) 1f else 0f
+                phone.homeSearch.layoutParams = params
+            }
+            phone.homeSearch.setOnSearchClickListener { resizeSearch(true) }
+            phone.homeSearch.setOnCloseListener {
+                resizeSearch(false)
+                false
+            }
+        }
 
         fun onViewDetachedFromWindow() {
             previewViewpager.unregisterOnPageChangeCallback(previewCallback)
@@ -510,7 +599,11 @@ class HomeParentItemAdapterPreview(
         fun bind() = Unit
 
         init {
-            previewViewpager.setPageTransformer(HomeScrollTransformer())
+            if (binding is FragmentHomeHeadBinding) {
+                configureOrbCinema(binding)
+            } else {
+                previewViewpager.setPageTransformer(HomeScrollTransformer())
+            }
 
             previewViewpager.adapter = previewAdapter
             resumeRecyclerView.adapter = resumeAdapter
@@ -527,7 +620,8 @@ class HomeParentItemAdapterPreview(
                 nextRight = FOCUS_SELF
             )
 
-            fixPaddingStatusbarMargin(topPadding)
+            // Phone content is inset at the fragment root so rows never scroll under the status bar.
+            if (binding !is FragmentHomeHeadBinding) fixPaddingStatusbarMargin(topPadding)
 
             for ((chip, watch) in toggleList) {
                 chip.isChecked = false
@@ -655,7 +749,7 @@ class HomeParentItemAdapterPreview(
         }
 
         private fun updatePreview(preview: Resource<Pair<Boolean, List<LoadResponse>>>) {
-            if (preview is Resource.Success) {
+            if (binding is FragmentHomeHeadBinding || preview is Resource.Success) {
                 homeNonePadding.apply {
                     val params = layoutParams
                     params.height = 0
@@ -667,8 +761,28 @@ class HomeParentItemAdapterPreview(
                 is Resource.Success -> {
                     homePreviewShimmer?.stopShimmer()
                     homePreviewShimmer?.isGone = true
-                    previewAdapter.submitList(preview.value.second)
                     previewAdapter.hasMoreItems = preview.value.first
+                    if (binding is FragmentHomeHeadBinding) {
+                        val items = preview.value.second
+                        previewViewpager.isVisible = items.isNotEmpty()
+                        previewViewpagerText.isVisible = items.isNotEmpty()
+                        alternativeAccountPadding?.isGone = true
+                        binding.homePreviewPlay.isEnabled = false
+                        binding.homePreviewInfo.isEnabled = false
+                        binding.homePreviewBookmark.isEnabled = false
+                        previewAdapter.submitList(items, Runnable {
+                            val count = previewAdapter.itemCount
+                            val current = OrbCinemaGeometry.safePage(previewViewpager.currentItem, count)
+                            if (count > 0 && current != previewViewpager.currentItem) {
+                                previewViewpager.setCurrentItem(current, false)
+                            }
+                            updateCinemaControls(current, count)
+                            previewAdapter.getItemOrNull(current)?.let { onSelect(it, current) }
+                            previewViewpager.requestTransform()
+                        })
+                        return
+                    }
+                    previewAdapter.submitList(preview.value.second)
                     /*if (!.setItems(
                             preview.value.second,
                             preview.value.first
@@ -701,8 +815,13 @@ class HomeParentItemAdapterPreview(
                 is Resource.Loading -> {
                     previewViewpager.isGone = true
                     previewViewpagerText.isGone = true
-                    homePreviewShimmer?.isVisible = true
-                    homePreviewShimmer?.startShimmer()
+                    if (binding !is FragmentHomeHeadBinding) {
+                        homePreviewShimmer?.isVisible = true
+                        homePreviewShimmer?.startShimmer()
+                    } else {
+                        // The permanent phone header and stored content remain available while loading.
+                        updateCinemaControls(0, 0)
+                    }
                 }
 
                 else -> {
@@ -712,7 +831,8 @@ class HomeParentItemAdapterPreview(
                     previewViewpager.setCurrentItem(0, false)
                     previewViewpager.isVisible = false
                     previewViewpagerText.isVisible = false
-                    alternativeAccountPadding?.isVisible = true
+                    alternativeAccountPadding?.isVisible = binding !is FragmentHomeHeadBinding
+                    updateCinemaControls(0, 0)
                     (binding as? FragmentHomeHeadTvBinding)?.apply {
                         homePreviewInfoBtt.isVisible = false
                     }
