@@ -864,4 +864,22 @@
     <string name="nimiflow_verifying_details">Checking the package, version, signing certificate and checksum when provided.</string>
     <string name="nimiflow_opening_installer">Opening Android installer</string>
     <string name="nimiflow_installer_details">Verification passed. Follow any Android installation prompts to finish updating.</string>
+    <string name="nimiflow_dashboard_profiles">Switch profile</string>
+    <string name="nimiflow_dashboard_software">Nimiflow software</string>
+    <string name="nimiflow_dashboard_build">Build %1$d</string>
+    <string name="nimiflow_dashboard_general">Language, downloads, network</string>
+    <string name="nimiflow_dashboard_player">Subtitles, gestures, playback</string>
+    <string name="nimiflow_dashboard_appearance">Appearance</string>
+    <string name="nimiflow_dashboard_appearance_summary">Theme, layout, posters</string>
+    <string name="nimiflow_dashboard_extensions">Manage repositories</string>
+    <string name="nimiflow_dashboard_security">Accounts &amp; security</string>
+    <string name="nimiflow_dashboard_security_summary">Accounts, privacy, security</string>
+    <string name="nimiflow_dashboard_backup">Backup &amp; tools</string>
+    <string name="nimiflow_dashboard_backup_summary">Backup, update preferences, tools</string>
+    <string name="nimiflow_dashboard_company">Dhiyugata Systems</string>
+    <string name="nimiflow_dashboard_version">Version %1$s</string>
+    <string name="nimiflow_dashboard_commit">Source commit: %1$s</string>
+    <string name="nimiflow_dashboard_built">Built: %1$s</string>
+    <string name="nimiflow_dashboard_license">Modified GPL-3.0 CloudStream fork. Original authors retain copyright.</string>
+    <string name="nimiflow_dashboard_copy_build">Copy build info</string>
 </resources>

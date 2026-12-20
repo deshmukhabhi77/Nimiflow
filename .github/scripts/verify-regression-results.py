@@ -1,4 +1,4 @@
-"""Fail closed if either required regression class did not actually run."""
+"""Fail closed if any required regression class did not actually run."""
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 expected = {
     "com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest": 11,
     "com.lagradost.cloudstream3.ui.APIRepositoryObserverTest": 3,
+    "com.lagradost.cloudstream3.ui.settings.SettingsDashboardLayoutTest": 3,
 }
 observed = {name: set() for name in expected}
 bad = []
@@ -27,4 +28,4 @@ for cls, minimum in expected.items():
 if bad:
     print("Regression gate failed: " + "; ".join(bad), file=sys.stderr)
     sys.exit(1)
-print("Both required regression classes executed successfully.")
+print("All required regression classes executed successfully.")

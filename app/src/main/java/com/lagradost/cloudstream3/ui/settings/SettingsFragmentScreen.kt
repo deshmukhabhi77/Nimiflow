@@ -8,27 +8,34 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -49,6 +56,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -59,17 +67,20 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.CommonActivity.activity
+import com.lagradost.cloudstream3.MainActivityScreen
 import com.lagradost.cloudstream3.CommonActivity.showToast
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.mvvm.logError
@@ -85,11 +96,11 @@ import com.lagradost.cloudstream4.compose.circleBorder
 import com.lagradost.cloudstream4.compose.focusOutline
 import com.lagradost.cloudstream4.compose.isLayout
 import com.lagradost.cloudstream4.theme.CloudStreamPreviewTheme
+import com.lagradost.cloudstream4.viewmodels.GithubAction
 import com.mihon.material.padding
 import com.mihon.presentation.settings.SearchableSettings
 import com.mihon.presentation.settings.SettingSearchResults
 import com.mihon.presentation.settings.SettingsData
-import com.mihon.presentation.settings.widget.TextPreferenceWidget
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
@@ -231,44 +242,14 @@ object SettingsFragmentScreen : Screen {
                     DataStoreHelper.getCurrentAccount() ?: default
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .focusOutline()
-                        .clickable {
-                            activity.navigate(
-                                R.id.accountSelectActivity,
-                                Bundle().apply { putBoolean("isFromMainActivity", true) }
-                            )
-                        }
-                        .padding(
-                            vertical = MaterialTheme.padding.large,
-                            horizontal = MaterialTheme.padding.medium
-                        )
-                ) {
-                    val image =
-                        account.customImage ?: profileImages.getOrNull(account.defaultImageIndex)
-                        ?: profileImages.first()
-
-                    AsyncImage(
-                        contentScale = ContentScale.Crop,
-                        model = image,
-                        modifier = Modifier.circleBorder(50.dp),
-                        contentDescription = null,
-                    )
-                    Spacer(modifier = Modifier.width(MaterialTheme.padding.medium))
-                    Column {
-                        Text(
-                            text = account.name,
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        Text(
-                            text = stringResource(R.string.title_settings),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+                DashboardHeader(
+                    accountName = account.name,
+                    image = account.customImage ?: profileImages.getOrNull(account.defaultImageIndex)
+                        ?: profileImages.first(),
+                )
+                if (textFieldState.text.isEmpty()) {
+                    SoftwareUpdateCard()
                 }
-
                 Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
                 SettingsSearch(textFieldState = textFieldState)
                 Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
@@ -285,9 +266,7 @@ object SettingsFragmentScreen : Screen {
                             modifier = Modifier
                                 .nestedScroll(parentFirstScrollConnection)
                         ) {
-                            screens.forEach { settingsTab ->
-                                SettingsTab(settingsTab)
-                            }
+                            DashboardTiles()
                             BuildStamp()
                         }
                     })
@@ -430,19 +409,196 @@ object SettingsFragmentScreen : Screen {
     }
 
     @Composable
-    fun SettingsTab(settingsTab: SettingsNavigation) {
-        TextPreferenceWidget(
-            title = stringResource(settingsTab.title),
-            icon = painterResource(settingsTab.icon),
-            // This can not be converted to joinToString due to stringResource being composable
-            subtitle =
-                @Suppress("SimplifiableCallChain")
-                settingsTab.subtitle.map { stringResource(it) }.joinToString(),
-            // Clear it if we have already set it but navigated back instantly
-            onPreferenceClick = {
-                SearchableSettings.highlightKey = null
-                activity?.navigate(settingsTab.navigation)
-            })
+    private fun DashboardHeader(accountName: String, image: Any?) {
+        val shape = RoundedCornerShape(18.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.title_settings),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = shape,
+                modifier = Modifier
+                    .focusOutline(shape = shape)
+                    .clickable {
+                        activity.navigate(
+                            R.id.accountSelectActivity,
+                            Bundle().apply { putBoolean("isFromMainActivity", true) }
+                        )
+                    },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AsyncImage(
+                        model = image,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.circleBorder(36.dp),
+                        contentDescription = stringResource(R.string.nimiflow_dashboard_profiles),
+                    )
+                    Text(
+                        text = accountName,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.widthIn(max = 104.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SoftwareUpdateCard() {
+        val updater = MainActivityScreen.githubViewModel()
+        val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val surface = if (dark) Color(0xFF19243D) else Color(0xFFE7EEFF)
+        val primary = if (dark) Color(0xFF9AB9FF) else Color(0xFF234F9C)
+        val foreground = if (dark) Color(0xFFF0F4FF) else Color(0xFF172A4C)
+        val actionShape = RoundedCornerShape(12.dp)
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            color = surface,
+            shape = RoundedCornerShape(22.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.nimiflow_dashboard_software),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = primary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = BuildConfig.VERSION_NAME,
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = foreground,
+                        )
+                        Text(
+                            text = stringResource(R.string.nimiflow_dashboard_build, BuildConfig.VERSION_CODE),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = foreground,
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.mobile_arrow_down_24px),
+                        modifier = Modifier.size(36.dp),
+                        contentDescription = null,
+                        tint = primary,
+                    )
+                }
+                HorizontalDivider(color = primary.copy(alpha = 0.35f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusOutline(shape = actionShape)
+                        .clickable(enabled = updater != null) {
+                            updater?.onAction(GithubAction.SearchForUpdate)
+                        }
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.check_for_update),
+                        color = primary,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_right_24),
+                        contentDescription = null,
+                        tint = primary,
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun DashboardTiles() {
+        val byNavigation = remember { screens.associateBy { it.navigation } }
+        val density = LocalDensity.current
+        val isTv = isLayout(TV)
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+        ) {
+            val columns = SettingsDashboardLayout.columns(maxWidth.value, density.fontScale, isTv)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingsDashboardLayout.tiles.chunked(columns).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        row.forEach { tile ->
+                            DashboardTile(tile, byNavigation.getValue(tile.navigation), Modifier.weight(1f))
+                        }
+                        repeat(columns - row.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun DashboardTile(
+        tile: SettingsDashboardLayout.Tile,
+        destination: SettingsNavigation,
+        modifier: Modifier = Modifier,
+    ) {
+        val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val accent = Color(if (dark) tile.darkAccent else tile.lightAccent)
+        val shape = RoundedCornerShape(20.dp)
+        Surface(
+            modifier = modifier
+                .heightIn(min = 112.dp)
+                .focusOutline(shape = shape)
+                .clickable {
+                    SearchableSettings.highlightKey = null
+                    activity?.navigate(destination.navigation)
+                },
+            color = if (dark) Color(0xFF171923) else MaterialTheme.colorScheme.surfaceVariant,
+            shape = shape,
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painter = painterResource(tile.icon ?: destination.icon),
+                    modifier = Modifier.size(30.dp),
+                    contentDescription = null,
+                    tint = accent,
+                )
+                Text(
+                    text = stringResource(tile.title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(tile.summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 
     @Composable
@@ -457,32 +613,82 @@ object SettingsFragmentScreen : Screen {
             }.format(Date(BuildConfig.BUILD_DATE)).replace("UTC", "")
             commitHash to buildTimestamp
         }
-
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .focusOutline()
-                .clickable {
-                    clipboardHelper(
-                        txt(R.string.extension_version),
-                        "${BuildConfig.VERSION_NAME} $commitHash $buildTimestamp"
-                    )
-                },
+        var aboutOpen by remember { mutableStateOf(false) }
+        val shape = RoundedCornerShape(16.dp)
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
+                .focusOutline(shape = shape)
+                .clickable { aboutOpen = true },
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = shape,
         ) {
-            ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-                Text(text = BuildConfig.VERSION_NAME)
-                if (commitHash != "") {
-                    Text("•")
-                    Text(text = commitHash)
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_outline_info_24),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.nimiflow_about),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.nimiflow_dashboard_company),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-                Text("•")
-                Text(text = buildTimestamp)
+                Icon(
+                    painter = painterResource(R.drawable.ic_baseline_keyboard_arrow_right_24),
+                    contentDescription = null,
+                )
             }
         }
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (aboutOpen) {
+            AlertDialog(
+                onDismissRequest = { aboutOpen = false },
+                title = { Text(stringResource(R.string.nimiflow_about)) },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(stringResource(R.string.nimiflow_dashboard_version, BuildConfig.VERSION_NAME))
+                        Text(stringResource(R.string.nimiflow_dashboard_build, BuildConfig.VERSION_CODE))
+                        if (commitHash.isNotEmpty()) {
+                            Text(stringResource(R.string.nimiflow_dashboard_commit, commitHash))
+                        }
+                        Text(stringResource(R.string.nimiflow_dashboard_built, buildTimestamp))
+                        HorizontalDivider()
+                        Text(stringResource(R.string.nimiflow_dashboard_company))
+                        Text(stringResource(R.string.nimiflow_dashboard_license))
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        clipboardHelper(
+                            txt(R.string.extension_version),
+                            "${BuildConfig.VERSION_NAME} $commitHash $buildTimestamp"
+                        )
+                    }) {
+                        Text(stringResource(R.string.nimiflow_dashboard_copy_build))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { aboutOpen = false }) {
+                        Text(stringResource(R.string.ok))
+                    }
+                },
+            )
+        }
     }
+
 }
 
 
