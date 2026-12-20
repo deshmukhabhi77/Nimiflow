@@ -1,7 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="nimiflow_phone_nav_height">88dp</dimen>
+    <dimen name="nimiflow_phone_nav_height">78dp</dimen>
     <style name="NimiflowNavLabel" parent="TextAppearance.Material3.LabelSmall">
         <item name="android:textSize">10sp</item>
+    </style>
+    <color name="nimiflow_orb_dock_fill">#161824</color>
+    <color name="nimiflow_orb_dock_stroke">#303B55</color>
+    <color name="nimiflow_orb_active">#9AB9FF</color>
+    <color name="nimiflow_orb_on_active">#10203D</color>
+    <color name="nimiflow_orb_inactive">#C4C9D4</color>
+    <style name="NimiflowOrbIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:width">46dp</item>
+        <item name="android:height">46dp</item>
+        <item name="android:color">@color/nimiflow_orb_active</item>
+        <item name="marginHorizontal">3dp</item>
+        <item name="shapeAppearance">@style/NimiflowOrbShape</item>
+    </style>
+    <style name="NimiflowOrbShape">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
     </style>
 </resources>

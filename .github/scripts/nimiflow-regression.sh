@@ -19,7 +19,8 @@ if [[ -n "$task" ]]; then
   bash .github/scripts/nimiflow-gradle.sh ":app:$task" \
     --tests 'com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest' \
     --tests 'com.lagradost.cloudstream3.ui.APIRepositoryObserverTest' \
-    --tests 'com.lagradost.cloudstream3.ui.settings.SettingsDashboardLayoutTest'
+    --tests 'com.lagradost.cloudstream3.ui.settings.SettingsDashboardLayoutTest' \
+    --tests 'com.lagradost.cloudstream3.ui.NimiflowOrbNavigationTest'
 elif awk '$1 == "test" || $1 == ":app:test" { found=1 } END { exit !found }' "$list"; then
   echo "No variant-specific test task found. Running all app local unit tests."
   bash .github/scripts/nimiflow-gradle.sh :app:test

@@ -115,8 +115,8 @@ android {
         applicationId = "com.dhiyugata.nimiflow"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 79 // Nimiflow release sequence; increase for every published update
-        versionName = "1.0.3"
+        versionCode = 80 // Nimiflow release sequence; increase for every published update
+        versionName = "1.0.4"
 
         manifestPlaceholders["target_sdk_version"] = libs.versions.targetSdk.get()
 

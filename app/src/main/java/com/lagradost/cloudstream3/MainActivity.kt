@@ -31,6 +31,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
 import androidx.core.view.get
 import androidx.core.view.isGone
@@ -104,6 +105,7 @@ import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.APP_STR
 import com.lagradost.cloudstream3.syncproviders.AccountManager.Companion.localListApi
 import com.lagradost.cloudstream3.syncproviders.SyncAPI
 import com.lagradost.cloudstream3.ui.APIRepository
+import com.lagradost.cloudstream3.ui.NimiflowOrbNavigation
 import com.lagradost.cloudstream3.ui.SyncWatchType
 import com.lagradost.cloudstream3.ui.WatchType
 import com.lagradost.cloudstream3.ui.account.AccountHelper.showAccountSelectLinear
@@ -488,6 +490,9 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         super.onConfigurationChanged(newConfig)
         updateLocale() // android fucks me by chaining lang when rotating the phone
         updateTheme(this) // Update if system theme
+        if (!isLayout(TV or EMULATOR)) {
+            binding?.navView?.let { NimiflowOrbNavigation.apply(it, ColorUtils.calculateLuminance(getResourceColor(R.attr.primaryBlackBackground)) < 0.5) }
+        }
 
         val navHostFragment =
             supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
@@ -563,6 +568,7 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         binding?.apply {
             navRailView.isVisible = isNavVisible && isLandscape()
             navView.isVisible = isNavVisible && !isLandscape()
+            navDockContainer.isVisible = isNavVisible && !isLandscape()
             navHostFragment.apply {
                 val marginPx = resources.getDimensionPixelSize(R.dimen.nav_rail_view_width)
                 layoutParams =
@@ -1296,15 +1302,17 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         }
 
         binding?.apply {
-            fixSystemBarsPadding(
-                navView,
-                // Phone uses wrap_content and a larger minimum height so labels and
-                // the bottom system inset are measured together, not clipped.
-                heightResId = if (isLayout(TV or EMULATOR)) R.dimen.nav_view_height else null,
-                padTop = false,
-                overlayCutout = false
-            )
-            ViewCompat.requestApplyInsets(navView)
+            if (isLayout(TV or EMULATOR)) {
+                fixSystemBarsPadding(navView, heightResId = R.dimen.nav_view_height, padTop = false, overlayCutout = false)
+                ViewCompat.requestApplyInsets(navView)
+            } else {
+                // Reserve system bar insets outside the floating dock.
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    ViewCompat.setOnApplyWindowInsetsListener(navView) { _, insets -> insets }
+                }
+                fixSystemBarsPadding(navDockContainer, padTop = false, overlayCutout = false)
+                ViewCompat.requestApplyInsets(navDockContainer)
+            }
 
             fixSystemBarsPadding(
                 navRailView,
@@ -1724,14 +1732,19 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         val rippleColor = ColorStateList.valueOf(getResourceColor(R.attr.colorPrimary, 0.1f))
 
         binding?.navView?.apply {
-            itemRippleColor = rippleColor
-            itemActiveIndicatorColor = ColorStateList.valueOf(getResourceColor(R.attr.colorPrimary, 0.18f))
+            if (isLayout(TV or EMULATOR)) {
+                itemRippleColor = rippleColor
+                itemActiveIndicatorColor = ColorStateList.valueOf(getResourceColor(R.attr.colorPrimary, 0.18f))
+            } else {
+                NimiflowOrbNavigation.apply(this, ColorUtils.calculateLuminance(getResourceColor(R.attr.primaryBlackBackground)) < 0.5)
+            }
             setupWithNavController(navController)
             setOnItemSelectedListener { item ->
-                onNavDestinationSelected(
-                    item,
-                    navController
-                )
+                val accepted = onNavDestinationSelected(item, navController)
+                if (accepted && !isLayout(TV or EMULATOR)) {
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                }
+                accepted
             }
 
         }
