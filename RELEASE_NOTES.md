@@ -1,16 +1,15 @@
-# Nimiflow 1.0.5 — Orb Cinema
+# Nimiflow 1.0.6 — Cinema Wolf
 
 **Dhiyugata Systems (under Swaraj Enterprises)** · Maintained by Abhishek Deshmukh.
 
 ### What's new
-- Orb Cinema home page: swipeable portrait coverflow, centered blue-highlighted poster, angled neighboring posters and soft blue halo.
-- Dedicated title, genre and circular play action, previous/next controls and bounded page indicators.
-- Compact horizontal Continue Watching cards with actual episode and playback progress, respecting poster display preferences.
-- Improved content-row spacing, persistent search and account controls, and reserved status-bar/provider-selector clearance.
-- Existing Floating Orb Navigation, provider selection, bookmarks, TV/landscape layouts, settings and OTA engine retained.
+- Original ivory Cinema Wolf launcher icon on pure AMOLED black.
+- Adaptive, legacy and round launcher icons and Android 13+ themed icon support.
+- Matching black startup screen and Android TV launcher banner.
+- Existing Orb Cinema home page, player, navigation, settings, extensions and OTA verification retained.
 
-Version **1.0.5** · Build **81** · Candidate APK: **Nimiflow-v81.apk**.
+Version **1.0.6** · Build **82** · Signed APK: **Nimiflow-v82.apk**.
 
-No data schema, dependency, package or signing identity changes are intended. Back up important data and install over an existing compatible Nimiflow release. Candidate publication requires successful release gating, owner-device acceptance and applicable distribution clearance.
+No application ID, permanent signing identity, storage schema, dependencies or extension APIs changed. This is a branding-only update; the existing updater downloads the whole signed APK. Install over your existing compatible version without uninstalling. Automated regression and emulator-upgrade gates required before publication; physical-device testing remains pending.
 
-Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain copyright. Use authorized content and trusted extensions only.
+Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain copyright. The exact tracked source, runtime dependency inventory, tracked license-file inventory and build provenance accompany the APK. Use authorized content and trusted extensions only.
