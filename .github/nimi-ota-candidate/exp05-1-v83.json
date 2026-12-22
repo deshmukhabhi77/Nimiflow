@@ -1,0 +1,14 @@
+{
+  "request_id": "exp05-1-flow-v83",
+  "source_sha": "725d195bc70df6c7335a599cfe96d259f2676508",
+  "base_sha": "7fd1188ca5ff6eb40ffaa3684a31cd65a8e09d10",
+  "approved": true,
+  "draft_only": true,
+  "budget_verified": true,
+  "paid_budget_usd": 0,
+  "verified_at_utc": "2026-12-22T08:09:53Z",
+  "compute_used_usd": 7.35,
+  "compute_included_usd": 12,
+  "artifact_storage_used_gb": 0.5,
+  "artifact_storage_included_gb": 0.5
+}

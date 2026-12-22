@@ -1,0 +1,297 @@
+name: Nimiflow - Smart Build EXP 05.1 (signed draft only)
+on:
+  push:
+    branches: [release-1.0.6]
+    paths:
+      - '.github/nimi-ota-candidate/exp05-1-v83.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nimiflow-v83-draft-candidate
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.repository == 'deshmukhabhi77/Nimiflow' && github.event.repository.private == false && github.ref == 'refs/heads/release-1.0.6' && github.event.before == 'adf21a27d57e679d998488bd9cc132427a3a419a' && github.run_attempt == 1 }}
+    name: Sign and verify immutable v83 candidate (draft only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      REPO: deshmukhabhi77/Nimiflow
+      SOURCE_SHA: '725d195bc70df6c7335a599cfe96d259f2676508'
+      BASE_SHA: '7fd1188ca5ff6eb40ffaa3684a31cd65a8e09d10'
+      RELEASE_TAG: nimiflow-v83
+    steps:
+      - name: Check out one-time owner approval
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Require fresh budget and exact approved source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          with open(".github/nimi-ota-candidate/exp05-1-v83.json") as f:
+              r=json.load(f)
+          assert r["request_id"] == "exp05-1-flow-v83"
+          assert r["source_sha"] == os.environ["SOURCE_SHA"]
+          assert r["base_sha"] == os.environ["BASE_SHA"]
+          assert r["approved"] is True and r["draft_only"] is True
+          assert r["budget_verified"] is True and r["paid_budget_usd"] == 0
+          age = (datetime.now(timezone.utc) - datetime.fromisoformat(r["verified_at_utc"].replace("Z","+00:00"))).total_seconds()
+          assert 0 <= age <= 1800, "Budget attestation expired; stop without build"
+          PY
+      - name: Confirm live OTA and no existing v83 release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/releases/latest" | jq -e --arg sha "$BASE_SHA" '.tag_name == "nimiflow-v82" and (.draft | not) and (.prerelease | not) and .target_commitish == $sha'
+          gh api --paginate "repos/$REPO/releases?per_page=100" | jq -es --arg tag "$RELEASE_TAG" 'flatten | all(.[]; .tag_name != $tag)'
+          set +e
+          git ls-remote --exit-code --tags "https://github.com/$REPO.git" "refs/tags/$RELEASE_TAG"
+          result=$?
+          set -e
+          test "$result" -eq 2
+      - name: Require owner signing configuration
+        shell: bash
+        env:
+          KEY_PRESENT: ${{ secrets.NIMIFLOW_KEYSTORE_BASE64 != '' }}
+          STORE_PRESENT: ${{ secrets.NIMIFLOW_STORE_PASSWORD != '' }}
+          ALIAS_PRESENT: ${{ secrets.NIMIFLOW_KEY_ALIAS != '' }}
+          PASSWORD_PRESENT: ${{ secrets.NIMIFLOW_KEY_PASSWORD != '' }}
+          CERT_PRESENT: ${{ secrets.NIMIFLOW_CERT_SHA256 != '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$KEY_PRESENT" != true || "$STORE_PRESENT" != true || "$ALIAS_PRESENT" != true || "$PASSWORD_PRESENT" != true || "$CERT_PRESENT" != true ]]; then
+            echo "::error::Owner signing setup incomplete. Configure all five NIMIFLOW signing secrets. No debug fallback is allowed."
+            exit 1
+          fi
+
+      - name: Check out immutable approved candidate source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: '725d195bc70df6c7335a599cfe96d259f2676508'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable source and exact three-file diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git merge-base --is-ancestor "$BASE_SHA" "$SOURCE_SHA"
+          diff -u <(printf '%s\n' 'app/build.gradle.kts' 'app/src/main/java/com/lagradost/cloudstream3/ui/settings/SettingsFragmentScreen.kt' 'app/src/main/res/values/strings.xml') <(git diff --name-only "$BASE_SHA" "$SOURCE_SHA")
+          grep -Fq 'versionCode = 83' app/build.gradle.kts
+          grep -Fq 'versionName = "1.0.7"' app/build.gradle.kts
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore existing Gradle cache without saving new entries
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Stop on an empty dependency cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          deps="$home/caches/modules-2/files-2.1"
+          if [[ ! -d "$deps" ]] || [[ -z "$(find "$deps" -type f -print -quit)" ]]; then
+            echo "::error::Existing Gradle dependency cache not restored; skipped cold build."
+            exit 1
+          fi
+          size="$(du -sm "$home" | cut -f1)"
+          printf 'Restored Gradle user home: %s MiB\n' "$size" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: '15859902'
+          packages: ''
+      - name: Install only missing required SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_version="$(sed -nE 's/^compileSdk = "([0-9]+)".*/\1/p' gradle/libs.versions.toml)"
+          [[ "$sdk_version" =~ ^[0-9]+$ ]]
+          sdk_platform="$sdk_version"
+          if (( sdk_version >= 37 )); then sdk_platform="$sdk_version.0"; fi
+          missing=()
+          [[ -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar" ]] || missing+=("platforms;android-$sdk_platform")
+          [[ -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]] || missing+=("build-tools;36.0.0")
+          [[ -x "$ANDROID_HOME/platform-tools/adb" ]] || missing+=("platform-tools")
+          if (( ${#missing[@]} )); then sdkmanager --install "${missing[@]}"; fi
+          test -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar"
+
+      - name: Confirm proven two-worker baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq -- '--no-configuration-cache --no-parallel --max-workers=2 --stacktrace' .github/scripts/nimiflow-gradle.sh
+          bash -n .github/scripts/nimiflow-gradle.sh
+          echo 'EXP 02 proven configuration: two workers, parallel disabled, unchanged Gradle retry wrapper.' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Enable Gradle wrapper
+        run: chmod +x gradlew
+      - name: Run existing regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/verify-nimiflow-branding.py
+          python3 .github/scripts/verify-orb-navigation.py
+          python3 .github/scripts/verify-orb-cinema.py
+          bash .github/scripts/nimiflow-regression.sh
+          python3 .github/scripts/verify-regression-results.py
+
+      - name: Compile stable release without access to signing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          started=$SECONDS
+          log="$RUNNER_TEMP/nimiflow-release-gradle.log"
+          bash .github/scripts/nimiflow-gradle.sh :app:assembleStableRelease --build-cache --console=plain 2>&1 | tee "$log"
+          printf 'Release Gradle seconds: %s\nFROM-CACHE: %s\nUP-TO-DATE: %s\n' "$((SECONDS-started))" "$(grep -Ec '^> Task .* FROM-CACHE$' "$log" || true)" "$(grep -Ec '^> Task .* UP-TO-DATE$' "$log" || true)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect production dependency inventory and exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-audit
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          bash .github/scripts/nimiflow-gradle.sh :app:dependencies --configuration stableReleaseRuntimeClasspath --console=plain | tee release-audit/runtime-dependencies.txt
+          if grep -Eq ' FAILED($|[[:space:]])' release-audit/runtime-dependencies.txt; then
+            echo "::error::Unresolved production dependency in inventory."
+            exit 1
+          fi
+          git ls-files | grep -Ei '(^|/)(LICENSE|NOTICE|COPYING|AUTHORS)[^/]*$' > release-audit/source-license-files.txt
+          git archive --format=zip --prefix=Nimiflow-1.0.7/ --output=release-audit/Nimiflow-1.0.7-source.zip "$SOURCE_SHA"
+          printf 'Source commit: %s\nVersion: 1.0.7\nVersion code: 83\n' "$SOURCE_SHA" > release-audit/build-provenance.txt
+
+      - name: Sign release and verify pinned certificate
+        shell: bash
+        env:
+          NIMIFLOW_KEYSTORE_BASE64: ${{ secrets.NIMIFLOW_KEYSTORE_BASE64 }}
+          NIMIFLOW_STORE_PASSWORD: ${{ secrets.NIMIFLOW_STORE_PASSWORD }}
+          NIMIFLOW_KEY_ALIAS: ${{ secrets.NIMIFLOW_KEY_ALIAS }}
+          NIMIFLOW_KEY_PASSWORD: ${{ secrets.NIMIFLOW_KEY_PASSWORD }}
+          NIMIFLOW_CERT_SHA256: ${{ secrets.NIMIFLOW_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private_dir="$(mktemp -d "$RUNNER_TEMP/nimiflow-signing.XXXXXX")"
+          trap 'rm -rf "$private_dir"' EXIT
+          printf '%s' "$NIMIFLOW_KEYSTORE_BASE64" | base64 --decode > "$private_dir/release.p12"
+          unset NIMIFLOW_KEYSTORE_BASE64
+          expected="$(printf '%s' "$NIMIFLOW_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          actual="$(keytool -exportcert -storetype PKCS12 -keystore "$private_dir/release.p12" -alias "$NIMIFLOW_KEY_ALIAS" -storepass:env NIMIFLOW_STORE_PASSWORD | sha256sum | cut -d ' ' -f1)"
+          test "$actual" = "$expected"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/stable/release/*-unsigned.apk)
+          test "${#apks[@]}" -eq 1 # one universal APK for the official release asset
+          mkdir -p dist
+          for apk in "${apks[@]}"; do
+            name="$(basename "$apk" -unsigned.apk)"
+            "$tools/zipalign" -P 16 -f 4 "$apk" "$private_dir/aligned.apk"
+            out="dist/Nimiflow-v83.apk"
+            "$tools/apksigner" sign --ks "$private_dir/release.p12" --ks-type PKCS12 --ks-key-alias "$NIMIFLOW_KEY_ALIAS" --ks-pass env:NIMIFLOW_STORE_PASSWORD --key-pass env:NIMIFLOW_KEY_PASSWORD --out "$out" "$private_dir/aligned.apk"
+            "$tools/zipalign" -c -P 16 4 "$out"
+            report="$("$tools/apksigner" verify --verbose --print-certs "$out")"
+            fingerprint="$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
+            test "$fingerprint" = "$expected"
+            package="$("$tools/aapt" dump badging "$out" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+            test "$package" = com.dhiyugata.nimiflow
+            "$tools/aapt" dump badging "$out" > "$private_dir/badging.txt"
+            grep -F "versionCode='83'" "$private_dir/badging.txt"
+            grep -F "versionName='1.0.7'" "$private_dir/badging.txt"
+            echo "APK bytes: $(stat -c %s "$out")"
+            sha256sum "$out" | tee release-audit/apk-sha256.txt
+            echo "Verified release package: $package"
+            echo "Signing certificate SHA-256: $fingerprint"
+            rm -f "$private_dir/aligned.apk"
+          done
+
+      - name: Validate previous published APK and certificate continuity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p prior
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 240 'https://github.com/deshmukhabhi77/Nimiflow/releases/download/nimiflow-v82/Nimiflow-v82.apk' -o prior/Nimiflow-v82.apk
+          printf '%s  %s\n' 'e5636993699a88dcebf5900d5712484858fe8299efd83a60b253703a476bd366' prior/Nimiflow-v82.apk | sha256sum -c -
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          cert() {
+            "$tools/apksigner" verify --verbose --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]'
+          }
+          a="$(cert prior/Nimiflow-v82.apk)"
+          b="$(cert dist/Nimiflow-v83.apk)"
+          [[ "$a" =~ ^[0-9a-f]{64}$ ]]
+          test "$a" = "$b"
+          "$tools/aapt" dump badging prior/Nimiflow-v82.apk > prior/badging.txt
+          grep -F "package: name='com.dhiyugata.nimiflow' versionCode='82' versionName='1.0.6'" prior/badging.txt
+          echo "Existing v82 and candidate v83 signing certificate SHA-256 match." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Prepare exact draft assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/public
+          cp dist/Nimiflow-v83.apk release/public/
+          cp release-audit/Nimiflow-1.0.7-source.zip release-audit/runtime-dependencies.txt release-audit/source-license-files.txt release-audit/build-provenance.txt release/public/
+          (cd release/public && sha256sum Nimiflow-v83.apk > apk-sha256.txt && sha256sum -c apk-sha256.txt)
+          python3 - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          expected = {}
+          for p in sorted(Path("release/public").iterdir()):
+              with p.open("rb") as f:
+                  expected[p.name] = {"size": p.stat().st_size, "digest": "sha256:" + hashlib.file_digest(f, "sha256").hexdigest()}
+              assert expected[p.name]["size"] > 0 and expected[p.name]["size"] < 2*1024**3
+          assert len(expected) == 6
+          Path("release/expected-assets.json").write_text(json.dumps(expected))
+          PY
+          cat > release/notes.md <<'NOTES'
+          # Nimiflow 1.0.7 — Cinema Wolf Edition
+
+          **Dhiyugata Systems (under Swaraj Enterprises)** · Maintained by Abhishek Deshmukh.
+
+          - About dialog displays Cinema Wolf Edition.
+          - Version 1.0.7 · Build 83.
+          - Existing OTA, player, extensions, library and package identity unchanged.
+
+          Signed universal APK: Nimiflow-v83.apk. Regression tests, resource validation, signature, version, alignment and certificate continuity with verified v82 passed. Device installation testing and OTA publication require separate verification and owner approval. This is a draft, not a live OTA.
+
+          Nimiflow is a modified GPL-3.0 CloudStream fork. Original authors retain copyright. The exact tracked source, runtime dependency and license inventories, provenance and APK checksum accompany the APK. Use authorized content and trusted extensions only.
+          NOTES
+      - name: Create and verify draft only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/releases/latest" | jq -e --arg sha "$BASE_SHA" '.tag_name == "nimiflow-v82" and (.draft | not) and .target_commitish == $sha'
+          gh api --paginate "repos/$REPO/releases?per_page=100" | jq -es --arg tag "$RELEASE_TAG" 'flatten | all(.[]; .tag_name != $tag)'
+          gh release create "$RELEASE_TAG" release/public/* --repo "$REPO" --target "$SOURCE_SHA" --title "Nimiflow 1.0.7" --notes-file release/notes.md --draft
+          gh api --paginate "repos/$REPO/releases?per_page=100" |
+            jq -s --arg tag "$RELEASE_TAG" 'flatten | map(select(.tag_name == $tag)) | if length == 1 then .[0] else error("unexpected release count") end' > release/draft.json
+          jq -e --arg sha "$SOURCE_SHA" --slurpfile expected release/expected-assets.json '
+            .draft and (.prerelease | not) and .published_at == null and .target_commitish == $sha and
+            ([.assets[].name] | sort) == ($expected[0] | keys | sort) and
+            all(.assets[]; .state == "uploaded" and .size == $expected[0][.name].size and .digest == $expected[0][.name].digest)
+          ' release/draft.json
+          gh api "repos/$REPO/releases/latest" | jq -e --arg sha "$BASE_SHA" '.tag_name == "nimiflow-v82" and .target_commitish == $sha'
+          printf 'Verified signed v83 draft: %s\nPublic OTA remains v82.\n' "$(jq -r .html_url release/draft.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Report safeguards
+        if: always()
+        run: |
+          printf 'Cache saves: disabled. Cache cleanup: disabled. Actions artifact uploads: none. Public OTA publication: not performed.\n' >> "$GITHUB_STEP_SUMMARY"
