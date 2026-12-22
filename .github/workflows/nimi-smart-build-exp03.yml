@@ -1,0 +1,139 @@
+name: Nimiflow - Nimi Adaptive Build Engine EXP 03 (restore-only)
+on:
+  push:
+    branches: [release-1.0.6]
+    paths:
+      - '.github/smart-build-exp03/benchmark-request.txt'
+
+permissions:
+  contents: read
+
+cache-mode: read
+
+concurrency:
+  group: nimiflow-smart-build-exp03
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: ${{ github.repository == 'deshmukhabhi77/Nimiflow' && github.event.repository.private == false && github.ref == 'refs/heads/release-1.0.6' }}
+    name: Adaptive validation benchmark (preview only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout explicit pilot request
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify one-time request
+        run: grep -qx 'EXP03_ADAPTIVE_RESTORE_ONLY_FREE_BUDGET_VERIFIED' .github/smart-build-exp03/benchmark-request.txt
+      - name: Preserve and test adaptive planner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/smart-build-exp03/adaptive.py "$RUNNER_TEMP/adaptive.py"
+          python3 "$RUNNER_TEMP/adaptive.py" --self-test
+      - name: Checkout immutable 1.0.6 baseline
+        uses: actions/checkout@v6
+        with:
+          ref: 7fd1188ca5ff6eb40ffaa3684a31cd65a8e09d10
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "7fd1188ca5ff6eb40ffaa3684a31cd65a8e09d10"
+          python3 "$RUNNER_TEMP/adaptive.py" --app nimiflow --base 7e78895a1005700b1678614806e24e127e605d1d --head 7fd1188ca5ff6eb40ffaa3684a31cd65a8e09d10
+
+      - name: Set up JDK 17
+        if: env.MODE != 'docs-only'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore existing Gradle cache without saving new entries
+        if: env.MODE != 'docs-only'
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Stop on an empty dependency cache
+        if: env.MODE != 'docs-only'
+        shell: bash
+        run: |
+          set -euo pipefail
+          home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          deps="$home/caches/modules-2/files-2.1"
+          if [[ ! -d "$deps" ]] || [[ -z "$(find "$deps" -type f -print -quit)" ]]; then
+            echo "::error::Existing Gradle dependency cache not restored; skipped cold build."
+            exit 1
+          fi
+          size="$(du -sm "$home" | cut -f1)"
+          printf 'Restored Gradle user home: %s MiB\n' "$size" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Android command-line tools
+        if: env.MODE != 'docs-only'
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: ''
+      - name: Install only missing required SDK packages
+        if: env.MODE != 'docs-only'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_version="$(sed -nE 's/^compileSdk = "([0-9]+)".*/\1/p' gradle/libs.versions.toml)"
+          [[ "$sdk_version" =~ ^[0-9]+$ ]]
+          sdk_platform="$sdk_version"
+          if (( sdk_version >= 37 )); then sdk_platform="$sdk_version.0"; fi
+          missing=()
+          [[ -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar" ]] || missing+=("platforms;android-$sdk_platform")
+          [[ -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]] || missing+=("build-tools;36.0.0")
+          [[ -x "$ANDROID_HOME/platform-tools/adb" ]] || missing+=("platform-tools")
+          if (( ${#missing[@]} )); then sdkmanager --install "${missing[@]}"; fi
+          test -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar"
+
+      - name: Select safe worker count on standard runner
+        if: env.MODE != 'docs-only'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .github/scripts/nimiflow-gradle.sh "$RUNNER_TEMP/adaptive-gradle.sh"
+          cpus="$(nproc)"
+          mem="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+          workers=2
+          parallel=off
+          if (( cpus >= 4 && mem >= 12000000 )); then
+            workers=4
+            parallel=on
+            grep -Fq -- '--no-configuration-cache --no-parallel --max-workers=2 --stacktrace' "$RUNNER_TEMP/adaptive-gradle.sh"
+            sed -i 's/--no-configuration-cache --no-parallel --max-workers=2 --stacktrace/--no-configuration-cache --parallel --max-workers=4 --stacktrace/' "$RUNNER_TEMP/adaptive-gradle.sh"
+          fi
+          bash -n "$RUNNER_TEMP/adaptive-gradle.sh"
+          printf 'Runner CPU: %s, memory KiB: %s, workers: %s, parallel: %s\n' "$cpus" "$mem" "$workers" "$parallel" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Execute adaptive validation lane
+        if: env.MODE != 'docs-only'
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          log="$(mktemp "$RUNNER_TEMP/nimi-adaptive.XXXXXX")"
+          started=$SECONDS
+          case "$MODE" in
+            resource-check) tasks=(:app:processStableDebugResources :app:mergeStableDebugAssets) ;;
+            full-preview) tasks=(:app:assembleStableDebug) ;;
+            *) exit 1 ;;
+          esac
+          bash "$RUNNER_TEMP/adaptive-gradle.sh" "${tasks[@]}" --build-cache --console=plain 2>&1 | tee "$log"
+          if [[ "$MODE" == full-preview ]]; then
+            apk="$(find app/build/outputs/apk -type f -name '*.apk' -print -quit)"
+            test -s "$apk"
+            echo 'Preview APK verified locally, not uploaded.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          printf 'Adaptive lane: %s\nGradle seconds: %s\nFROM-CACHE: %s\nUP-TO-DATE: %s\n' "$MODE" "$((SECONDS-started))" "$(grep -Ec '^> Task .* FROM-CACHE$' "$log" || true)" "$(grep -Ec '^> Task .* UP-TO-DATE$' "$log" || true)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Report pilot safeguards
+        if: always()
+        run: |
+          printf 'Cache saves: disabled. Artifact uploads: none. Production signing and OTA: not performed.\n' >> "$GITHUB_STEP_SUMMARY"
