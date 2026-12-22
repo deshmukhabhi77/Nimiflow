@@ -1,0 +1,8 @@
+{
+  "request_id": "example-only",
+  "base_sha": "7e78895a1005700b1678614806e24e127e605d1d",
+  "source_sha": "7fd1188ca5ff6eb40ffaa3684a31cd65a8e09d10",
+  "mode": "auto",
+  "budget_verified": false,
+  "verified_at_utc": "2000-01-01T00:00:00Z"
+}
