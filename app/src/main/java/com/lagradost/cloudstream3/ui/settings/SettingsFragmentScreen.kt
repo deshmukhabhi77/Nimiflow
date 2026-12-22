@@ -659,6 +659,11 @@ object SettingsFragmentScreen : Screen {
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Text(
+                            text = stringResource(R.string.nimiflow_dashboard_edition),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         Text(stringResource(R.string.nimiflow_dashboard_version, BuildConfig.VERSION_NAME))
                         Text(stringResource(R.string.nimiflow_dashboard_build, BuildConfig.VERSION_CODE))
                         if (commitHash.isNotEmpty()) {

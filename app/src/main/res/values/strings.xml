@@ -877,6 +877,7 @@
     <string name="nimiflow_dashboard_backup">Backup &amp; tools</string>
     <string name="nimiflow_dashboard_backup_summary">Backup, update preferences, tools</string>
     <string name="nimiflow_dashboard_company">Dhiyugata Systems</string>
+    <string name="nimiflow_dashboard_edition">Cinema Wolf Edition</string>
     <string name="nimiflow_dashboard_version">Version %1$s</string>
     <string name="nimiflow_dashboard_commit">Source commit: %1$s</string>
     <string name="nimiflow_dashboard_built">Built: %1$s</string>
