@@ -1,0 +1,107 @@
+name: Nimiflow - Nimi Smart Build EXP 02 (restore-only)
+on:
+  push:
+    branches: [release-1.0.6]
+    paths:
+      - '.github/smart-build-exp02/benchmark-request.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nimiflow-smart-build-exp02
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: ${{ github.repository == 'deshmukhabhi77/Nimiflow' && github.event.repository.private == false && github.ref == 'refs/heads/release-1.0.6' }}
+    name: Existing cache reuse benchmark (debug only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout explicit pilot request
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify one-time request
+        run: grep -qx 'EXP02_RESTORE_ONLY_FREE_BUDGET_VERIFIED' .github/smart-build-exp02/benchmark-request.txt
+      - name: Checkout immutable 1.0.6 baseline
+        uses: actions/checkout@v6
+        with:
+          ref: 7fd1188ca5ff6eb40ffaa3684a31cd65a8e09d10
+          persist-credentials: false
+      - name: Verify exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "7fd1188ca5ff6eb40ffaa3684a31cd65a8e09d10"
+          echo "MODE=express" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore existing Gradle cache without saving new entries
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Stop on an empty dependency cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          deps="$home/caches/modules-2/files-2.1"
+          if [[ ! -d "$deps" ]] || [[ -z "$(find "$deps" -type f -print -quit)" ]]; then
+            echo "::error::Existing Gradle dependency cache not restored; skipped cold build."
+            exit 1
+          fi
+          size="$(du -sm "$home" | cut -f1)"
+          printf 'Restored Gradle user home: %s MiB\n' "$size" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '15859902'
+          packages: ''
+      - name: Install only missing required SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_version="$(sed -nE 's/^compileSdk = "([0-9]+)".*/\1/p' gradle/libs.versions.toml)"
+          [[ "$sdk_version" =~ ^[0-9]+$ ]]
+          sdk_platform="$sdk_version"
+          if (( sdk_version >= 37 )); then sdk_platform="$sdk_version.0"; fi
+          missing=()
+          [[ -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar" ]] || missing+=("platforms;android-$sdk_platform")
+          [[ -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]] || missing+=("build-tools;36.0.0")
+          [[ -x "$ANDROID_HOME/platform-tools/adb" ]] || missing+=("platform-tools")
+          if (( ${#missing[@]} )); then sdkmanager --install "${missing[@]}"; fi
+          test -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar"
+
+      - name: Build preview and report cache effectiveness (no release or artifact upload)
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          log="$(mktemp "$RUNNER_TEMP/nimi-smart-build.XXXXXX")"
+          started=$SECONDS
+          # Capture the underlying command and tee statuses; tests/build failures fail this job.
+          set +e
+          (
+          set -euo pipefail
+          bash .github/scripts/nimiflow-gradle.sh :app:assembleStableDebug --build-cache --console=plain
+          ) 2>&1 | tee "$log"
+          statuses=("${PIPESTATUS[@]}")
+          set -e
+          elapsed=$((SECONDS - started))
+          cached="$(grep -Ec '^> Task .* FROM-CACHE$' "$log" || true)"
+          current="$(grep -Ec '^> Task .* UP-TO-DATE$' "$log" || true)"
+          {
+            printf '## Nimi Smart Build EXP 02 - Nimiflow\n\n'
+            printf -- '- Mode: %s\n- Gradle seconds: %s\n- FROM-CACHE task lines: %s\n- UP-TO-DATE task lines: %s\n- Compiler exit: %s\n' "$MODE" "$elapsed" "$cached" "$current" "${statuses[0]}"
+            printf -- '- Cache writes: disabled\n- Uploaded APK artifacts: none\n- Signing / OTA: not performed\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [[ "${statuses[0]}" == 0 && "${statuses[1]}" == 0 ]]
