@@ -17,6 +17,7 @@ done
 if [[ -n "$task" ]]; then
   echo "Selected app test task: $task"
   bash .github/scripts/nimiflow-gradle.sh ":app:$task" \
+    --tests 'com.lagradost.cloudstream3.ui.ExtensionHealthTest' \
     --tests 'com.lagradost.cloudstream3.utils.NimiEnginePolicyTest' \
     --tests 'com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest' \
     --tests 'com.lagradost.cloudstream3.ui.APIRepositoryObserverTest' \
@@ -30,3 +31,4 @@ else
   echo "::error::No supported local app test task is registered. See uploaded Gradle task listing. APK signing blocked."
   exit 1
 fi
+

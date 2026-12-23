@@ -118,10 +118,10 @@ class APIRepository(val api: MainAPI) {
             return Resource.Success(newSearchResponseList(emptyList()))
 
         return safeApiCall {
-            withTimeout(getTimeout(api.searchTimeoutMs)) {
-                (api.search(query, page)
-                    ?: throw ErrorLoadingException())
-                //                .filter { typesActive.contains(it.type) }
+            ExtensionHealth.store.observe(ExtensionHealth.key(api.name, api.mainUrl, api.lang)) {
+                withTimeout(getTimeout(api.searchTimeoutMs)) {
+                    api.search(query, page) ?: throw ErrorLoadingException()
+                }
             }
         }
     }
@@ -131,11 +131,10 @@ class APIRepository(val api: MainAPI) {
             return Resource.Success(newSearchResponseList(emptyList()))
 
         return safeApiCall {
-            withTimeout(getTimeout(api.quickSearchTimeoutMs)) {
-                newSearchResponseList(
-                    api.quickSearch(query) ?: throw ErrorLoadingException(),
-                    false
-                )
+            ExtensionHealth.store.observe(ExtensionHealth.key(api.name, api.mainUrl, api.lang)) {
+                withTimeout(getTimeout(api.quickSearchTimeoutMs)) {
+                    newSearchResponseList(api.quickSearch(query) ?: throw ErrorLoadingException(), false)
+                }
             }
         }
     }
@@ -211,3 +210,4 @@ class APIRepository(val api: MainAPI) {
         }
     }
 }
+

@@ -29,8 +29,8 @@ with candidate.open("rb") as f:
     digest = hashlib.file_digest(f, "sha256").hexdigest()
 evidence = {
     "package": "com.dhiyugata.nimiflow",
-    "version": "1.0.8",
-    "version_code": 84,
+    "version": "1.0.9",
+    "version_code": 85,
     "source_sha": os.environ["GITHUB_SHA"],
     "run_id": os.environ["GITHUB_RUN_ID"],
     "apk": candidate.name,
@@ -42,9 +42,10 @@ evidence = {
     "native_entry_count": len(new),
     "native_abis": sorted({name.split("/")[1] for name in new}),
     "native_library_sha256": new,
-    "native_reference_release": "nimiflow-v83",
+    "native_reference_release": "nimiflow-v84",
     "physical_acceptance": False,
     "ota_published": False,
 }
 (candidate.parent / "VALIDATION.json").write_text(json.dumps(evidence, indent=2) + "\n")
 print(f"Validated {len(new)} unchanged native libraries; APK {digest}")
+

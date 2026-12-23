@@ -1,0 +1,19 @@
+<resources>
+    <string name="extension_health_title">Extension Health</string>
+    <string name="extension_health_card_status">Source search status</string>
+    <string name="extension_health_summary">Recent outcomes · checks · retry</string>
+    <string name="extension_health_note">Search observations from this app session. Playback is not tested. For a manual check, enter a query sent to the selected sources (up to 15 seconds each). Closing cancels checks. No health history is saved.</string>
+    <string name="extension_health_query">Query for manual checks</string>
+    <string name="extension_health_empty">No sources are loaded. Add or enable an extension first.</string>
+    <string name="extension_health_checking">Checking…</string>
+    <string name="extension_health_not_checked">Not checked this session</string>
+    <string name="extension_health_responded">Responded</string>
+    <string name="extension_health_no_results">No results for that query</string>
+    <string name="extension_health_timeout">Timed out</string>
+    <string name="extension_health_error">Source error</string>
+    <string name="extension_health_check">Check</string>
+    <string name="extension_health_retry">Retry</string>
+    <string name="extension_health_stop">Stop</string>
+    <string name="extension_health_check_all">Check loaded sources</string>
+    <string name="extension_health_close">Close</string>
+</resources>

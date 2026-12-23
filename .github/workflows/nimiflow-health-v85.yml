@@ -1,0 +1,122 @@
+name: Nimiflow - Extension Health v85 unsigned candidate
+
+on:
+  push:
+    branches: [extension-health-v85]
+    paths:
+      - '.github/workflows/nimiflow-health-v85.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nimiflow-health-v85-unsigned
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.event.repository.private == false && github.ref == 'refs/heads/extension-health-v85' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out reviewed public source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check release baseline and candidate identity
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 4aa2444095e5ca6cac2c4f49ba9a278bdf375756 HEAD
+          grep -F 'versionCode = 85' app/build.gradle.kts
+          grep -F 'versionName = "1.0.9"' app/build.gradle.kts
+          grep -F 'applicationId = "com.dhiyugata.nimiflow"' app/build.gradle.kts
+          git diff --exit-code 4aa2444095e5ca6cac2c4f49ba9a278bdf375756 HEAD -- gradle/ gradle.properties settings.gradle.kts library/ shared/ app/src/main/AndroidManifest.xml
+          chmod +x gradlew
+
+      - name: Setup proven JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Restore public Gradle caches without changing them
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+
+      - name: Use existing Android SDK and install missing pinned packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_version="$(sed -nE 's/^compileSdk = "([0-9]+)".*/\1/p' gradle/libs.versions.toml)"
+          [[ "$sdk_version" =~ ^[0-9]+$ ]]
+          sdk_platform="$sdk_version"
+          if (( sdk_version >= 37 )); then sdk_platform="$sdk_version.0"; fi
+          missing=()
+          [[ -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar" ]] || missing+=("platforms;android-$sdk_platform")
+          [[ -x "$ANDROID_HOME/build-tools/36.0.0/aapt" ]] || missing+=("build-tools;36.0.0")
+          if (( ${#missing[@]} )); then sdkmanager --install "${missing[@]}"; fi
+          test -s "$ANDROID_HOME/platforms/android-$sdk_platform/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+
+      - name: Existing branding and navigation contracts
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/verify-nimiflow-branding.py
+          python3 .github/scripts/verify-orb-navigation.py
+          python3 .github/scripts/verify-orb-cinema.py
+
+      - name: Run existing regressions and Nimi Engine tests
+        run: |
+          set -euo pipefail
+          bash .github/scripts/nimiflow-regression.sh
+          python3 .github/scripts/verify-regression-results.py
+
+      - name: Compile one unsigned stable APK with the proven Gradle wrapper
+        run: |
+          set -euo pipefail
+          started=$SECONDS
+          bash .github/scripts/nimiflow-gradle.sh :app:assembleStableRelease --build-cache --console=plain
+          echo "Gradle assembly seconds: $((SECONDS-started))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate package, APK alignment and unchanged native payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/stable/release/*-unsigned.apk)
+          test "${#apks[@]}" -eq 1
+          mkdir -p unsigned
+          out=unsigned/Nimiflow-v85-unsigned.apk
+          "$tools/zipalign" -P 16 -f 4 "${apks[0]}" "$out"
+          "$tools/zipalign" -c -P 16 4 "$out"
+          "$tools/aapt" dump badging "$out" > "$RUNNER_TEMP/nimi-badging.txt"
+          grep -F "package: name='com.dhiyugata.nimiflow' versionCode='85' versionName='1.0.9'" "$RUNNER_TEMP/nimi-badging.txt"
+          if "$tools/apksigner" verify "$out" >/dev/null 2>&1; then
+            echo "::error::Public build must be unsigned"; exit 1
+          fi
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 240 'https://github.com/deshmukhabhi77/Nimiflow/releases/download/nimiflow-v84/Nimiflow-v84.apk' -o "$RUNNER_TEMP/Nimiflow-v84.apk"
+          printf '%s  %s\n' '826acc9546383f076a32d9ba4eeeae8b1663d5068e7a67a5ec7b89a1fd47c18f' "$RUNNER_TEMP/Nimiflow-v84.apk" | sha256sum -c -
+          "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Nimiflow-v84.apk" > "$RUNNER_TEMP/nimi-prior-cert.txt"
+          python3 .github/scripts/verify-engine-unsigned.py "$out" "$RUNNER_TEMP/Nimiflow-v84.apk" "$RUNNER_TEMP/nimi-prior-cert.txt"
+          (cd unsigned && sha256sum Nimiflow-v85-unsigned.apk > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          cat unsigned/VALIDATION.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Export unsigned test candidate only (one day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nimiflow-v85-health-unsigned
+          path: unsigned/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+      - name: Confirm no signing or release
+        if: always()
+        run: |
+          echo 'No signing keys, no release/OTA changes, no cache saves or cleanup. No automatic retry.' >> "$GITHUB_STEP_SUMMARY"
+

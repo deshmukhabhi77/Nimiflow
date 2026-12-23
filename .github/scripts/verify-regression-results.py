@@ -4,6 +4,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 expected = {
+    "com.lagradost.cloudstream3.ui.ExtensionHealthTest": 6,
     "com.lagradost.cloudstream3.utils.NimiEnginePolicyTest": 5,
     "com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest": 11,
     "com.lagradost.cloudstream3.ui.APIRepositoryObserverTest": 3,
@@ -32,3 +33,4 @@ if bad:
     print("Regression gate failed: " + "; ".join(bad), file=sys.stderr)
     sys.exit(1)
 print("All required regression classes executed successfully.")
+
