@@ -249,6 +249,7 @@ object SettingsFragmentScreen : Screen {
                 )
                 if (textFieldState.text.isEmpty()) {
                     SoftwareUpdateCard()
+                    NimiEngineCard()
                 }
                 Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
                 SettingsSearch(textFieldState = textFieldState)

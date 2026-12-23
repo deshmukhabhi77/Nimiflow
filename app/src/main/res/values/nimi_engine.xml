@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nimi_engine_title">Nimi Engine 2.0</string>
+    <string name="nimi_engine_summary">Adaptive performance · memory and search</string>
+    <string name="nimi_engine_mode_selected">%1$s mode</string>
+    <string name="nimi_engine_eco">Eco</string>
+    <string name="nimi_engine_eco_description">Reduce image-memory use and concurrent source requests.</string>
+    <string name="nimi_engine_balanced">Balanced</string>
+    <string name="nimi_engine_balanced_description">Adaptive cache and responsive search for everyday use.</string>
+    <string name="nimi_engine_turbo">Turbo</string>
+    <string name="nimi_engine_turbo_description">Allow more image memory and parallel searches on capable devices.</string>
+    <string name="nimi_engine_effective_limits">Effective profile: %1$s · image RAM budget %2$d%% · up to %3$d parallel source searches</string>
+    <string name="nimi_engine_restart_note">Search changes apply to the next query. Restart the app to apply image-cache and transition changes. Battery Saver and low-memory devices cap resources when the policy is evaluated. These settings do not change the player, downloads or watch history.</string>
+    <string name="nimi_engine_apply">Apply</string>
+</resources>

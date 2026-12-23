@@ -1,6 +1,5 @@
 package com.lagradost.cloudstream3.utils
 
-import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
@@ -40,15 +39,15 @@ object ImageLoader {
     private const val TAG = "CoilImgLoader"
     internal fun buildImageLoader(context: PlatformContext): ImageLoader {
         val isBrokenHardware = hasPotentialBrokenHardware()
-        val lowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice != false
+        val profile = NimiEngineSettings.policy(context)
         return ImageLoader.Builder(context)
-            .crossfade(if (lowRam) 0 else 120)
+            .crossfade(profile.imageCrossfadeMs)
             .allowHardware(SDK_INT >= 28 && !isBrokenHardware)
             .diskCachePolicy(CachePolicy.ENABLED)
             .networkCachePolicy(CachePolicy.ENABLED)
             .memoryCache {
-                MemoryCache.Builder().maxSizePercent(context, if (lowRam) 0.06 else 0.1)
-                    .strongReferencesEnabled(!lowRam)
+                MemoryCache.Builder().maxSizePercent(context, profile.memoryCacheFraction)
+                    .strongReferencesEnabled(profile.strongImageReferences)
                     .build()
             }
             .diskCache {

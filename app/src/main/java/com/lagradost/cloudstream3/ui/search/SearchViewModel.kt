@@ -10,7 +10,6 @@ import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKeys
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.setKey
 import com.lagradost.cloudstream3.HomePageList
 import com.lagradost.cloudstream3.SearchResponse
-import com.lagradost.cloudstream3.amap
 import com.lagradost.cloudstream3.mvvm.Resource
 import com.lagradost.cloudstream3.mvvm.debugAssert
 import com.lagradost.cloudstream3.mvvm.debugWarning
@@ -19,11 +18,16 @@ import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.ui.home.HomeViewModel
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
 import com.lagradost.cloudstream3.utils.DataStoreHelper.currentAccount
+import com.lagradost.cloudstream3.utils.NimiEngineSettings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 
 data class ExpandableSearchList(
@@ -52,6 +56,13 @@ class SearchViewModel : ViewModel() {
     private var repos = apis.withLock { apis.map { APIRepository(it) } }
 
     fun clearSearch() {
+        currentSearchIndex++
+        onGoingSearch?.cancel()
+        resetSearchResults()
+    }
+
+    private fun resetSearchResults() {
+        lastQuery = null
         _searchResponse.postValue(Resource.Success(ExpandableSearchList(emptyList(), 0, false)))
         _currentSearch.postValue(emptyMap())
         expandableSearches.clear()
@@ -103,9 +114,12 @@ class SearchViewModel : ViewModel() {
             return
         }
         
-        suggestionJob = ioSafe {
-            delay(300) // Debounce
-            val suggestions = SearchSuggestionApi.getSuggestions(query)
+        suggestionJob = viewModelScope.launchSafe {
+            delay(NimiEngineSettings.policy().suggestionsDebounceMs)
+            val suggestions = withContext(Dispatchers.IO) {
+                SearchSuggestionApi.getSuggestions(query)
+            }
+            ensureActive()
             _searchSuggestions.postValue(suggestions)
         }
     }
@@ -156,7 +170,7 @@ class SearchViewModel : ViewModel() {
             }
 
             _searchResponse.postValue(Resource.Success(bundleSearch(expandableSearches)))
-            _currentSearch.postValue(expandableSearches)
+            _currentSearch.postValue(expandableSearches.toMap())
         }
 
         lock -= name
@@ -204,7 +218,7 @@ class SearchViewModel : ViewModel() {
         viewModelScope.launchSafe {
             val currentIndex = currentSearchIndex
             if (query.length <= 1) {
-                clearSearch()
+                resetSearchResults()
                 return@launchSafe
             }
 
@@ -228,27 +242,35 @@ class SearchViewModel : ViewModel() {
 
             lastQuery = query
 
-            withContext(Dispatchers.IO) { // This interrupts UI otherwise
-                repos.filter { a ->
-                    (ignoreSettings || (providersActive.isEmpty() || providersActive.contains(a.name))) && (!isQuickSearch || a.hasQuickSearch)
-                }.amap { a -> // Parallel
-                    val search = if (isQuickSearch) a.quickSearch(query) else a.search(query, 1)
-                    if (currentSearchIndex != currentIndex) return@amap
-                    if (search is Resource.Success) {
-                        val searchValue = search.value
-                        expandableSearches[a.name] =
-                            ExpandableSearchList(searchValue.items, 1, searchValue.hasNext)
-                    }
-
-                    _currentSearch.postValue(expandableSearches)
-                }
-
-                if (currentSearchIndex != currentIndex) return@withContext // this should prevent rewrite of existing data bug
-
-                _currentSearch.postValue(expandableSearches)
-                val list = bundleSearch(expandableSearches)
-
-                _searchResponse.postValue(Resource.Success(list))
+            // Bound expensive extension calls to the selected device profile.
+            // All map writes and published snapshots stay on the ViewModel's main scope.
+            val permits = Semaphore(NimiEngineSettings.policy().searchConcurrency)
+            val eligible = repos.filter { a ->
+                (ignoreSettings || providersActive.isEmpty() || providersActive.contains(a.name)) &&
+                    (!isQuickSearch || a.hasQuickSearch)
             }
+            coroutineScope {
+                eligible.forEach { a ->
+                    launch {
+                        val result = permits.withPermit {
+                            withContext(Dispatchers.IO) {
+                                if (isQuickSearch) a.quickSearch(query) else a.search(query, 1)
+                            }
+                        }
+                        ensureActive()
+                        if (currentSearchIndex != currentIndex) return@launch
+                        if (result is Resource.Success) {
+                            val searchValue = result.value
+                            expandableSearches[a.name] =
+                                ExpandableSearchList(searchValue.items, 1, searchValue.hasNext)
+                        }
+                        _currentSearch.postValue(expandableSearches.toMap())
+                    }
+                }
+            }
+            ensureActive()
+            if (currentSearchIndex != currentIndex) return@launchSafe
+            _currentSearch.postValue(expandableSearches.toMap())
+            _searchResponse.postValue(Resource.Success(bundleSearch(expandableSearches)))
         }
 }
