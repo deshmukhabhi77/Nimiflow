@@ -1,0 +1,128 @@
+name: Nimiflow 1.0.10 - publish verified signed APK without rebuilding
+on:
+  push:
+    branches: [promote-nimiflow-v86-ota]
+    paths: ['.github/workflows/promote-nimiflow-v86-ota.yml']
+permissions:
+  contents: write
+concurrency:
+  group: nimiflow-v86-ota
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.actor == 'deshmukhabhi77' && github.ref == 'refs/heads/promote-nimiflow-v86-ota' && github.event.before == '145b796c3c888352cf983573b0eecffc20fd8e59' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      REPO: deshmukhabhi77/Nimiflow
+      SOURCE: 145b796c3c888352cf983573b0eecffc20fd8e59
+      APK_SHA: bb249b4391d229bb34621197db365c45f9a4309e92e1c464f7ded230b9193fc0
+      CERT: 1df2ff0f05bbb27ac89b7d6c2397e3011c600b96a5cea86d72facea066f28564
+    steps:
+      - name: Check out only the tested source for archival
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 145b796c3c888352cf983573b0eecffc20fd8e59
+          persist-credentials: false
+      - name: Fetch the exact owner-tested asset and protect the live version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          gh api "repos/$REPO/releases/latest" | jq -e '.tag_name=="nimiflow-v84" and .id==494327026'
+          gh api --paginate "repos/$REPO/releases?per_page=100" | jq -es 'flatten | all(.[]; .tag_name!="nimiflow-v86")'
+          gh api "repos/$REPO/git/matching-refs/tags/nimiflow-v86" | jq -e 'all(.[]; .ref!="refs/tags/nimiflow-v86")'
+          gh api "repos/$REPO/releases/498271059" | jq -e --arg src "$SOURCE" --arg digest "sha256:$APK_SHA" '.draft and .published_at==null and .target_commitish==$src and ([.assets[]|select(.name=="Nimiflow-v86.apk" and .state=="uploaded" and .size==76378904 and .id==945718333 and .digest==$digest)]|length)==1'
+          mkdir -p dist
+          gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/945718333" > dist/Nimiflow-v86.apk
+          gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/945718330" > validation.json
+          echo '565c6b5fc6694d5a9a79ae92c8af3887fe8b59b6513ea9abdfef084bd4cf0186  validation.json' | sha256sum -c -
+          jq -e --arg src "$SOURCE" --arg sha "$APK_SHA" --arg cert "$CERT" '.source_sha==$src and .apk_sha256==$sha and .signer_sha256==$cert and .version_code==86 and .verified_payload_entries==3150 and .native_entry_count==44 and .unsigned==false' validation.json
+          (cd dist && echo "$APK_SHA  Nimiflow-v86.apk" > apk-sha256.txt && sha256sum -c apk-sha256.txt)
+          gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/927071004" > dist/runtime-dependencies-v83-baseline.txt
+          echo '7594c5f4f689a5029fc5c07e060054b4d4e07d1ec708f3d744d13d7fb9180982  dist/runtime-dependencies-v83-baseline.txt' | sha256sum -c -
+      - name: Verify signature and package and archive the matching source
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=dist/Nimiflow-v86.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > cert.txt
+          test "$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' cert.txt)" = "$CERT"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.dhiyugata.nimiflow' versionCode='86' versionName='1.0.10'" badging.txt
+          git archive --format=zip --prefix=Nimiflow-1.0.10/ --output=dist/Nimiflow-1.0.10-source.zip "$SOURCE"
+          git ls-files | grep -Ei '(^|/)(LICENSE|NOTICE|COPYING|AUTHORS)[^/]*$' > dist/source-license-files.txt
+          test "$(unzip -z dist/Nimiflow-1.0.10-source.zip | tail -1)" = "$SOURCE"
+          python3 - <<'PY'
+          import hashlib, json, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("dist/Nimiflow-1.0.10-source.zip") as z:
+              assert z.testzip() is None
+              for name in ["LICENSE","app/build.gradle.kts","gradlew","gradle/wrapper/gradle-wrapper.jar","app/src/main/java/com/lagradost/cloudstream3/utils/NimiEnginePolicy.kt","app/src/main/java/com/lagradost/cloudstream3/ui/player/CS3IPlayer.kt","app/src/main/java/com/lagradost/cloudstream3/ui/player/PreviewGenerator.kt","app/src/main/java/com/lagradost/cloudstream3/ui/player/DecoderRecoveryPolicy.kt","app/src/main/java/com/lagradost/cloudstream3/ui/ExtensionHealth.kt"]+Path("dist/source-license-files.txt").read_text().splitlines():
+                  assert z.read("Nimiflow-1.0.10/"+name)==Path(name).read_bytes()
+          with zipfile.ZipFile("dist/Nimiflow-v86.apk") as z:
+              libs={n:hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}
+              assert len(libs)==44 and libs==json.loads(Path("validation.json").read_text())["native_library_sha256"]
+          PY
+          cat > dist/build-provenance.txt <<EOF
+          Nimiflow 1.0.10 (86) - com.dhiyugata.nimiflow
+          Source commit: $SOURCE
+          Build run: 51930733128
+          Signing run: 51931934415
+          APK SHA-256: $APK_SHA
+          Certificate SHA-256: $CERT
+          Published using the exact signed phone-tested APK. No rebuild or re-signing.
+          Dependency declarations unchanged from the published v84 baseline. The v83 inventory is a reference, not a new resolution report.
+          EOF
+          cat > notes.md <<'EOF'
+          ## Decoder stability and extension health
+          - Improved video decoder cleanup and compatible decoder fallback.
+          - Added one bounded software-first recovery attempt for eligible decoder initialization errors (4001), respecting hardware-only selections and protected playback.
+          - Reduced seek-preview decoder contention and ensured metadata retrievers are released.
+          - Includes the build 85 extension-health improvements.
+          
+          All 40 targeted regression tests passed; the 44 native library entries are unchanged. The maintainer confirmed installation following a Google Play Protect scan and confirmed the reported playback problem is resolved on their test phone. Back up important data and update in place without uninstalling.
+          
+          **Nimiflow 1.0.10 · Build 86** — Dhiyugata Systems under Swaraj Enterprises. Modified GPL-3.0 CloudStream fork. The matching source, license inventory, build provenance and APK checksum are attached. The dependency inventory is the earlier baseline reference.
+          EOF
+      - name: Stage separate stable release and verify every uploaded asset before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create nimiflow-v86 dist/* --repo "$REPO" --target "$SOURCE" --title 'Nimiflow 1.0.10' --notes-file notes.md --draft
+          gh api --paginate "repos/$REPO/releases?per_page=100" | jq -se 'flatten | map(select(.tag_name=="nimiflow-v86")) | if length==1 then .[0] else error("release count") end' > staged.json
+          python3 - <<'PY'
+          import json,os,hashlib
+          from pathlib import Path
+          d=json.loads(Path("staged.json").read_text())
+          assert d["draft"] and not d["prerelease"] and d["published_at"] is None and d["target_commitish"]==os.environ["SOURCE"]
+          files={p.name:p for p in Path("dist").iterdir()}
+          assert len(files)==len(d["assets"])==6 and sorted(files)==sorted(a["name"] for a in d["assets"])
+          for a in d["assets"]:
+              p=files[a["name"]]
+              assert a["state"]=="uploaded" and a["size"]==p.stat().st_size and a["digest"]=="sha256:"+hashlib.sha256(p.read_bytes()).hexdigest()
+              if p.suffix==".apk":
+                  assert a["content_type"] in ("application/vnd.android.package-archive","application/octet-stream") and a["digest"]=="sha256:"+os.environ["APK_SHA"]
+          print("Staged APK, source and supporting files verified.")
+          PY
+      - name: Publish authorized stable v86 and check public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/releases/latest" | jq -e '.tag_name=="nimiflow-v84"'
+          id="$(jq -er .id staged.json)"
+          gh api "repos/$REPO/releases/$id" > ready.json
+          diff <(jq -S '[.tag_name,.draft,.prerelease,.target_commitish,.name,.body,(.assets|map([.id,.name,.size,.digest,.content_type,.state])|sort)]' staged.json) <(jq -S '[.tag_name,.draft,.prerelease,.target_commitish,.name,.body,(.assets|map([.id,.name,.size,.digest,.content_type,.state])|sort)]' ready.json)
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false -F prerelease=false -f make_latest=true > published.json
+          jq -e '.tag_name=="nimiflow-v86" and .draft==false and .prerelease==false and .published_at!=null' published.json
+          gh api "repos/$REPO/git/ref/tags/nimiflow-v86" | jq -e --arg sha "$SOURCE" '.object.sha==$sha'
+          url="https://github.com/$REPO/releases/download/nimiflow-v86/Nimiflow-v86.apk"
+          gh api "repos/$REPO/releases/latest" | jq -e --arg url "$url" --arg digest "sha256:$APK_SHA" '.tag_name=="nimiflow-v86" and ([.assets[]|select(.browser_download_url==$url and .size==76378904 and .digest==$digest)]|length)==1'
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --proto '=https' --proto-redir '=https' --max-time 120 "$url" -o live.apk
+          echo "$APK_SHA  live.apk" | sha256sum -c -
+          cmp live.apk dist/Nimiflow-v86.apk
+          echo "Verified public OTA bytes match the signed phone-tested APK."
