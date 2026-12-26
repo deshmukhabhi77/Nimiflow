@@ -1,0 +1,143 @@
+name: Nimiflow 86 - sign existing APK for phone test only
+on:
+  push:
+    branches: [sign-only-nimiflow-v86]
+    paths: ['.github/workflows/sign-only-nimiflow-v86.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: nimiflow-sign-only-phone-86
+  cancel-in-progress: false
+jobs:
+  sign:
+    if: github.repository == 'deshmukhabhi77/Nimiflow' && github.event.repository.private == false && github.actor == 'deshmukhabhi77' && github.ref == 'refs/heads/sign-only-nimiflow-v86' && github.event.before == '145b796c3c888352cf983573b0eecffc20fd8e59' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      SOURCE: 145b796c3c888352cf983573b0eecffc20fd8e59
+      REPO: deshmukhabhi77/Nimiflow
+      TEST_TAG: phone-test-nimiflow-86
+      EXPECTED_CERT: 1df2ff0f05bbb27ac89b7d6c2397e3011c600b96a5cea86d72facea066f28564
+    steps:
+      - name: Fetch exact successful build and confirm live release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          gh api "repos/$REPO/releases/latest" | jq -e '.tag_name == "nimiflow-v84" and .draft == false'
+          gh api --paginate "repos/$REPO/releases?per_page=100" | jq -es --arg tag "$TEST_TAG" 'flatten | all(.[]; .tag_name != $tag)'
+          gh api "repos/$REPO/actions/runs/51930733128" | jq -e --arg src "$SOURCE" '.conclusion == "success" and .head_sha == $src and .head_branch == "decoder-stability-v86"'
+          gh api "repos/$REPO/actions/artifacts/17905102775" | jq -e --arg src "$SOURCE" '.expired == false and .workflow_run.id == 51930733128 and .workflow_run.head_sha == $src and .name == "Nimiflow-v86-decoder-unsigned" and .size_in_bytes == 76129838'
+          gh api "repos/$REPO/actions/artifacts/17905102775/zip" > candidate.zip
+          echo '7e9c8b6af94be41da724db912c8fbfe6d434a74081c13c3f0821dd25d968bcf0  candidate.zip' | sha256sum -c -
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 https://github.com/deshmukhabhi77/Nimiflow/releases/download/nimiflow-v84/Nimiflow-v84.apk -o prior.apk
+          echo '826acc9546383f076a32d9ba4eeeae8b1663d5068e7a67a5ec7b89a1fd47c18f  prior.apk' | sha256sum -c -
+      - name: Check package, signer continuity, alignment and native libraries before key access
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          apksigner verify --verbose --print-certs prior.apk > prior-cert.txt
+          test "$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' prior-cert.txt)" = "$EXPECTED_CERT"
+          aapt dump badging prior.apk > prior-badging.txt
+          grep -Fq "package: name='com.dhiyugata.nimiflow' versionCode='84' versionName='1.0.8'" prior-badging.txt
+          python3 - <<'PY'
+          import hashlib, json, os, re, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("candidate.zip") as z:
+              assert sorted(z.namelist()) == ["Nimiflow-v86-unsigned.apk","SHA256SUMS.txt","VALIDATION.json"]
+              v=json.loads(z.read("VALIDATION.json"))
+              apk=z.read("Nimiflow-v86-unsigned.apk")
+              assert len(apk)==v["apk_bytes"] and hashlib.sha256(apk).hexdigest()==v["apk_sha256"]=="7fb2883c3aca2f4f9ae12d74fd9f120d574b245835b18d1e26a212b389e02cf7"
+              assert v["package"]=="com.dhiyugata.nimiflow" and v["version"]=="1.0.10" and v["version_code"]==86
+              assert v["source_sha"]==os.environ["SOURCE"] and v["run_id"]=="51930733128" and v["unsigned"] is True
+              assert v["prior_signer_sha256"]==os.environ["EXPECTED_CERT"] and v["alignment_16k_checked"] is True
+              Path("unsigned.apk").write_bytes(apk)
+          def native(path):
+              with zipfile.ZipFile(path) as z:
+                  names=z.namelist()
+                  assert len(names)==len(set(names))
+                  if path=="unsigned.apk":
+                      assert apk[z.start_dir-16:z.start_dir]!=b"APK Sig Block 42"
+                      assert not any(re.fullmatch(r"(?i)META-INF/[^/]+\.(RSA|DSA|EC|SF)", n) for n in names)
+                  return {n:hashlib.sha256(z.read(n)).hexdigest() for n in names if n.startswith("lib/") and n.endswith(".so")}
+          libs=native("unsigned.apk")
+          assert len(libs)==44 and libs==native("prior.apk")==v["native_library_sha256"]
+          print("Exact APK and 44 native libraries verified.")
+          PY
+          aapt dump badging unsigned.apk > badging.txt
+          grep -Fq "package: name='com.dhiyugata.nimiflow' versionCode='86' versionName='1.0.10'" badging.txt
+          zipalign -c -P 16 4 unsigned.apk
+          if apksigner verify unsigned.apk >/dev/null 2>&1; then exit 1; fi
+          mkdir -m 700 dist
+      - name: Sign once with the existing permanent Nimiflow certificate
+        env:
+          NIMIFLOW_KEYSTORE_BASE64: ${{ secrets.NIMIFLOW_KEYSTORE_BASE64 }}
+          NIMIFLOW_STORE_PASSWORD: ${{ secrets.NIMIFLOW_STORE_PASSWORD }}
+          NIMIFLOW_KEY_ALIAS: ${{ secrets.NIMIFLOW_KEY_ALIAS }}
+          NIMIFLOW_KEY_PASSWORD: ${{ secrets.NIMIFLOW_KEY_PASSWORD }}
+          NIMIFLOW_CERT_SHA256: ${{ secrets.NIMIFLOW_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private_dir="$(mktemp -d "$RUNNER_TEMP/nimiflow86.XXXXXX")"
+          trap 'rm -rf "$private_dir"' EXIT
+          printf '%s' "$NIMIFLOW_KEYSTORE_BASE64" | base64 --decode > "$private_dir/release.p12"
+          unset NIMIFLOW_KEYSTORE_BASE64
+          test "$(printf '%s' "$NIMIFLOW_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')" = "$EXPECTED_CERT"
+          actual="$(keytool -exportcert -storetype PKCS12 -keystore "$private_dir/release.p12" -alias "$NIMIFLOW_KEY_ALIAS" -storepass:env NIMIFLOW_STORE_PASSWORD | sha256sum | cut -d ' ' -f1)"
+          test "$actual" = "$EXPECTED_CERT"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$private_dir/release.p12" --ks-type PKCS12 --ks-key-alias "$NIMIFLOW_KEY_ALIAS" --ks-pass env:NIMIFLOW_STORE_PASSWORD --key-pass env:NIMIFLOW_KEY_PASSWORD --v4-signing-enabled false --out dist/Nimiflow-v86.apk unsigned.apk
+      - name: Verify installed-update identity and every non-signature entry
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          apk=dist/Nimiflow-v86.apk
+          apksigner verify --verbose --print-certs "$apk" > signed-cert.txt
+          test "$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' signed-cert.txt)" = "$EXPECTED_CERT"
+          grep -Eq 'Verified using v[23] scheme .*: true' signed-cert.txt
+          zipalign -c -P 16 4 "$apk"
+          aapt dump badging "$apk" > signed-badging.txt
+          cmp badging.txt signed-badging.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json,os,re,zipfile
+          def entries(path):
+              with zipfile.ZipFile(path) as z:
+                  assert len(z.namelist())==len(set(z.namelist()))
+                  return {n:hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if not re.fullmatch(r"(?i)META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))",n)}
+          out=Path("dist/Nimiflow-v86.apk")
+          original=entries("unsigned.apk")
+          assert original and original==entries(out)
+          with zipfile.ZipFile("candidate.zip") as z:
+              v=json.loads(z.read("VALIDATION.json"))
+          v["unsigned_apk_sha256"]=v.pop("apk_sha256")
+          v.update(apk=out.name, apk_sha256=hashlib.sha256(out.read_bytes()).hexdigest(), apk_bytes=out.stat().st_size, unsigned=False, signer_sha256=os.environ["EXPECTED_CERT"], signing_run=os.environ["GITHUB_RUN_ID"], verified_payload_entries=len(original), artifact_id=17905102775)
+          Path("dist/VALIDATION.json").write_text(json.dumps(v,indent=2)+"\n")
+          print("Verified unchanged payload entries:",len(original))
+          print("Signed APK SHA-256:",v["apk_sha256"],"bytes:",v["apk_bytes"])
+          PY
+          (cd dist && sha256sum Nimiflow-v86.apk > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Save unpublished phone-test draft only and verify its assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/releases/latest" | jq -e '.tag_name == "nimiflow-v84"'
+          gh release create "$TEST_TAG" dist/Nimiflow-v86.apk dist/VALIDATION.json dist/SHA256SUMS.txt --repo "$REPO" --draft --target "$SOURCE" --title "Nimiflow 1.0.10 (86) - Decoder Stability phone test only" --notes "Unpublished test only. Signed from unsigned workflow 51930733128 without rebuilding. Physical testing pending. Do not publish this test draft." > /dev/null
+          gh api --paginate "repos/$REPO/releases?per_page=100" | jq -se --arg tag "$TEST_TAG" 'flatten | map(select(.tag_name==$tag)) | if length==1 then .[0] else error("draft count") end' > draft.json
+          python3 - <<'PY'
+          import json,hashlib,os
+          from pathlib import Path
+          d=json.loads(Path("draft.json").read_text())
+          assert d["draft"] is True and d["published_at"] is None and d["target_commitish"]==os.environ["SOURCE"]
+          assert sorted(a["name"] for a in d["assets"])==["Nimiflow-v86.apk","SHA256SUMS.txt","VALIDATION.json"]
+          for a in d["assets"]:
+              p=Path("dist")/a["name"]
+              assert a["state"]=="uploaded" and a["size"]==p.stat().st_size and a["digest"]=="sha256:"+hashlib.sha256(p.read_bytes()).hexdigest()
+          print("Draft verified. No OTA published.")
+          PY
+          gh api "repos/$REPO/releases/latest" | jq -e '.tag_name == "nimiflow-v84"'
+
