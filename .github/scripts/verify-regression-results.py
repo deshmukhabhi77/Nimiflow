@@ -4,6 +4,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 expected = {
+    "com.lagradost.cloudstream3.ui.player.DecoderRecoveryPolicyTest": 5,
     "com.lagradost.cloudstream3.ui.ExtensionHealthTest": 6,
     "com.lagradost.cloudstream3.utils.NimiEnginePolicyTest": 5,
     "com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest": 11,

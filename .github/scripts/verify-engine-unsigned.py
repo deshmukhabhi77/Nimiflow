@@ -29,8 +29,8 @@ with candidate.open("rb") as f:
     digest = hashlib.file_digest(f, "sha256").hexdigest()
 evidence = {
     "package": "com.dhiyugata.nimiflow",
-    "version": "1.0.9",
-    "version_code": 85,
+    "version": "1.0.10",
+    "version_code": 86,
     "source_sha": os.environ["GITHUB_SHA"],
     "run_id": os.environ["GITHUB_RUN_ID"],
     "apk": candidate.name,

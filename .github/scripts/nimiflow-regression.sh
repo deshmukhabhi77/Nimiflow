@@ -17,6 +17,7 @@ done
 if [[ -n "$task" ]]; then
   echo "Selected app test task: $task"
   bash .github/scripts/nimiflow-gradle.sh ":app:$task" \
+    --tests 'com.lagradost.cloudstream3.ui.player.DecoderRecoveryPolicyTest' \
     --tests 'com.lagradost.cloudstream3.ui.ExtensionHealthTest' \
     --tests 'com.lagradost.cloudstream3.utils.NimiEnginePolicyTest' \
     --tests 'com.lagradost.cloudstream3.utils.NimiflowUpdateSecurityTest' \

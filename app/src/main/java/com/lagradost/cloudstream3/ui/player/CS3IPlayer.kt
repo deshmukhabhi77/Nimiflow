@@ -50,6 +50,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.Renderer.STATE_ENABLED
 import androidx.media3.exoplayer.Renderer.STATE_STARTED
 import androidx.media3.exoplayer.SeekParameters
@@ -60,6 +61,7 @@ import androidx.media3.exoplayer.drm.FrameworkMediaDrm
 import androidx.media3.exoplayer.drm.HttpMediaDrmCallback
 import androidx.media3.exoplayer.drm.LocalMediaDrmCallback
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import androidx.media3.exoplayer.source.ClippingMediaSource
 import androidx.media3.exoplayer.source.ConcatenatingMediaSource
 import androidx.media3.exoplayer.source.ConcatenatingMediaSource2
@@ -155,6 +157,10 @@ class CS3IPlayer : IPlayer {
     var videoBufferMs = 0L
 
     val imageGenerator = IPreviewGenerator.new()
+
+    // Do not compete with the primary decoder before its first video frame is rendered.
+    private var pendingPreview: (() -> Unit)? = null
+    private var playerStopped = false
 
     private val seekActionTime = 30000L
     private val isMediaSeekable
@@ -312,20 +318,18 @@ class CS3IPlayer : IPlayer {
         if (link != null) {
             // only video support atm
             (imageGenerator as? PreviewGenerator)?.let { gen ->
+                gen.clear(sameEpisode)
                 if (preview) {
-                    gen.load(link, sameEpisode)
-                } else {
-                    gen.clear(sameEpisode)
+                    pendingPreview = { gen.load(link, sameEpisode) }
                 }
             }
 
             loadOnlinePlayer(context, link)
         } else if (data != null) {
             (imageGenerator as? PreviewGenerator)?.let { gen ->
+                gen.clear(sameEpisode)
                 if (preview) {
-                    gen.load(context, data, sameEpisode)
-                } else {
-                    gen.clear(sameEpisode)
+                    pendingPreview = { gen.load(context, data, sameEpisode) }
                 }
             }
             loadOfflinePlayer(context, data)
@@ -606,37 +610,42 @@ class CS3IPlayer : IPlayer {
         if (saveTime)
             updatedTime()
 
+        pendingPreview = null
+        imageGenerator.cancelGeneration()
         currentTextRenderer = null
         currentSubtitleDecoder = null
 
-        exoPlayer?.apply {
-            playWhenReady = false
-
-            // This may look weird, however on some TV devices the audio does not stop playing
-            // so this may fix it?
-            try {
-                pause()
-            } catch (t: Throwable) {
-                // No documented exception, but just to be extra safe
-                logError(t)
-            }
-            playerListener?.let {
-                removeListener(it)
-                playerListener = null
-            }
-            stop()
-            release()
-        }
-        //simpleCache?.release()
-
+        val oldPlayer = exoPlayer
+        val oldListener = playerListener
+        // Detach before native teardown so delayed callbacks cannot act on a replacement player.
         exoPlayer = null
+        playerListener = null
+        if (oldPlayer != null) {
+            try {
+                oldListener?.let { oldPlayer.removeListener(it) }
+                oldPlayer.removeAnalyticsListener(tracksAnalyticsListener)
+                LiveHelper.unregisterPlayer(oldPlayer)
+                oldPlayer.playWhenReady = false
+                oldPlayer.pause()
+                oldPlayer.stop()
+            } catch (e: Exception) {
+                logError(e)
+            } finally {
+                try {
+                    oldPlayer.release()
+                } catch (e: Exception) {
+                    logError(e)
+                }
+            }
+        }
         event(PlayerAttachedEvent(null))
-        //simpleCache = null
     }
 
     override fun onStop() {
         Log.i(TAG, "onStop")
 
+        playerStopped = true
+        imageGenerator.cancelGeneration()
         saveData()
         if (!isAudioOnlyBackground) {
             handleEvent(CSPlayerEvent.Pause, PlayerEventSource.Player)
@@ -654,7 +663,9 @@ class CS3IPlayer : IPlayer {
     }
 
     override fun onResume(context: Context) {
+        playerStopped = false
         isAudioOnlyBackground = false
+        if (hasUsedFirstRender) startPendingPreview()
         if (exoPlayer == null)
             reloadPlayer(context)
     }
@@ -1093,6 +1104,7 @@ class CS3IPlayer : IPlayer {
          **/
         maxVideoHeight: Int? = null,
         tunnelingEnabled : Boolean,
+        preferSoftwareForRecovery: Boolean = false,
         /** External audio tracks to merge with the video */
         audioSources: List<MediaSource> = emptyList()
     ): ExoPlayer {
@@ -1129,7 +1141,9 @@ class CS3IPlayer : IPlayer {
                         SoftwareDecoding.SoftwareThenHardware -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
                     }
 
-                    val videoDecoding = when (settings.player.videoSoftwareDecoding.get()) {
+                    val videoDecoding = if (preferSoftwareForRecovery) {
+                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+                    } else when (settings.player.videoSoftwareDecoding.get()) {
                         SoftwareDecoding.Automatic ->
                             // We do not want TV to have software decoding, because of crashes
                             if (isLayout(PHONE or EMULATOR)) {
@@ -1150,9 +1164,7 @@ class CS3IPlayer : IPlayer {
                                 compressor,
                                 audioDecoding = audioDecoding,
                                 videoDecoding = videoDecoding
-                            ).apply {
-                                setEnableDecoderFallback(true)
-                            }
+                            )
                         } else {
                             val activeCompressor = compressor
                             if (activeCompressor == null) {
@@ -1175,6 +1187,9 @@ class CS3IPlayer : IPlayer {
                                 }
                             }
                         }
+
+                    // Also try other compatible MediaCodec implementations in hardware-only mode.
+                    factory.setEnableDecoderFallback(true)
 
                     val style = CustomDecoder.style
                     // Custom TextOutput to apply cue styling and rules to all subtitles
@@ -1435,6 +1450,8 @@ class CS3IPlayer : IPlayer {
         subSources: List<SingleSampleMediaSource>,
         audioSources: List<MediaSource> = emptyList(),
         onlineSource: HttpDataSource.Factory? = null,
+        decoderRecoveryAttempt: Boolean = false,
+        resumePlayWhenReady: Boolean? = null,
     ) {
         Log.i(TAG, "loadExo")
         val settingsManager = PreferenceManager.getDefaultSharedPreferences(context)
@@ -1443,11 +1460,12 @@ class CS3IPlayer : IPlayer {
             Int.MAX_VALUE
         )
         val settings = AppSettings(context)
-        val tunnelingEnabled = settings.player.tunneledPlayback.get()
+        // Tunneling is not used on the one software-first recovery attempt.
+        val tunnelingEnabled = settings.player.tunneledPlayback.get() && !decoderRecoveryAttempt
         try {
             hasUsedFirstRender = false
 
-            val playWhenReady = if (settings.player.startPaused.get()) {
+            val playWhenReady = resumePlayWhenReady ?: if (settings.player.startPaused.get()) {
                 false
             } else {
                 isPlaying // this keep the current state of the player
@@ -1469,11 +1487,13 @@ class CS3IPlayer : IPlayer {
                 maxVideoHeight = maxVideoHeight,
                 audioSources = audioSources,
                 onlineSource = onlineSource,
-                tunnelingEnabled = tunnelingEnabled
+                tunnelingEnabled = tunnelingEnabled,
+                preferSoftwareForRecovery = decoderRecoveryAttempt,
             )
 
-            event(PlayerAttachedEvent(exoPlayer))
-            exoPlayer?.prepare()
+            val attachedPlayer = checkNotNull(exoPlayer)
+            event(PlayerAttachedEvent(attachedPlayer))
+            if (exoPlayer !== attachedPlayer) return
 
             // For offline fragmented MP4s, FLAG_MERGE_FRAGMENTED_SIDX builds the SIDX seek map
             // incrementally as data is buffered. The initial seek resolves to the nearest merged
@@ -1484,10 +1504,10 @@ class CS3IPlayer : IPlayer {
                 exoPlayer?.addListener(object : Player.Listener {
                     private var seekApplied = false
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (seekApplied || playbackState != Player.STATE_READY) return
+                        if (exoPlayer !== attachedPlayer || seekApplied || playbackState != Player.STATE_READY) return
                         seekApplied = true
-                        exoPlayer?.seekTo(currentWindow, playbackPosition)
-                        exoPlayer?.removeListener(this)
+                        attachedPlayer.seekTo(currentWindow, playbackPosition)
+                        attachedPlayer.removeListener(this)
                     }
                 })
             }
@@ -1501,12 +1521,14 @@ class CS3IPlayer : IPlayer {
             // this is because we need PlayerAttachedEvent to be called to render the UI
             // but don't really want the rest like Player.STATE_ENDED calling next episode
             if (mediaSlices.isEmpty() && subSources.isEmpty()) {
+                attachedPlayer.prepare()
                 return
             }
 
             LiveHelper.registerPlayer(exoPlayer)
 
-            exoPlayer?.addListener(object : Player.Listener {
+            var recoveryScheduled = false
+            attachedPlayer.addListener(object : Player.Listener {
                 override fun onTracksChanged(tracks: Tracks) {
                     safe {
                         val textTracks = tracks.groups.filter { it.type == TRACK_TYPE_TEXT }
@@ -1599,6 +1621,54 @@ class CS3IPlayer : IPlayer {
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
+                    if (exoPlayer !== attachedPlayer) return
+                    if (error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED) {
+                        val cause = error.cause as? MediaCodecRenderer.DecoderInitializationException
+                        Log.w(TAG, "Decoder init failed: codec=${cause?.codecInfo?.name ?: "unknown"}, diagnostic=${cause?.diagnosticInfo ?: "unknown"}")
+                        val format = (error as? ExoPlaybackException)?.rendererFormat
+                        val softwareAllowed = when (settings.player.videoSoftwareDecoding.get()) {
+                            SoftwareDecoding.Automatic -> isLayout(PHONE or EMULATOR)
+                            SoftwareDecoding.Hardware -> false
+                            SoftwareDecoding.HardwareThenSoftware, SoftwareDecoding.SoftwareThenHardware -> true
+                        }
+                        val mayRecover = DecoderRecoveryPolicy.shouldRetry(
+                            decoderInitFailure = true,
+                            video = format?.sampleMimeType?.startsWith("video/") == true,
+                            protectedContent = format?.drmInitData != null || mediaSlices.any { it.drm != null },
+                            softwareAllowed = softwareAllowed,
+                            attempted = decoderRecoveryAttempt || recoveryScheduled,
+                        )
+                        if (mayRecover && !playerStopped) {
+                            recoveryScheduled = true
+                            // Run outside the error callback. A replaced/released player must not restart.
+                            Handler(Looper.getMainLooper()).post {
+                                if (exoPlayer !== attachedPlayer || !isPlayerActive) return@post
+                                if (playerStopped) {
+                                    event(ErrorEvent(error))
+                                    return@post
+                                }
+                                val resume = attachedPlayer.playWhenReady
+                                val preview = pendingPreview
+                                playbackPosition = attachedPlayer.currentPosition
+                                currentWindow = attachedPlayer.currentMediaItemIndex
+                                releasePlayer(saveTime = false)
+                                if (exoPlayer != null || !isPlayerActive || playerStopped) return@post
+                                pendingPreview = preview
+                                loadExo(
+                                    context = context,
+                                    mediaSlices = mediaSlices,
+                                    subSources = subSources,
+                                    audioSources = audioSources,
+                                    onlineSource = onlineSource,
+                                    decoderRecoveryAttempt = true,
+                                    resumePlayWhenReady = resume,
+                                )
+                            }
+                            return
+                        }
+                        // Do not emit a second error while the posted recovery is pending.
+                        if (recoveryScheduled) return
+                    }
                     // If the Network fails then ignore the exception if the duration is set.
                     // This is to switch mirrors automatically if the stream has not been fetched, but
                     // allow playing the buffer without internet as then the duration is fetched.
@@ -1693,15 +1763,25 @@ class CS3IPlayer : IPlayer {
                 }
 
                 override fun onRenderedFirstFrame() {
+                    if (exoPlayer !== attachedPlayer) return
                     super.onRenderedFirstFrame()
+                    startPendingPreview()
                     onRenderFirst()
                     updatedTime(source = PlayerEventSource.Player)
                 }
             }.also { playerListener = it })
+            if (exoPlayer === attachedPlayer) attachedPlayer.prepare()
         } catch (t: Throwable) {
             Log.e(TAG, "loadExo error", t)
             event(ErrorEvent(t))
         }
+    }
+
+    private fun startPendingPreview() {
+        if (playerStopped) return
+        val preview = pendingPreview
+        pendingPreview = null
+        preview?.invoke()
     }
 
     private var lastTimeStamps: List<VideoSkipStamp> = emptyList()
@@ -2084,3 +2164,4 @@ class CS3IPlayer : IPlayer {
     }
 
 }
+
